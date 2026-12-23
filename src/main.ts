@@ -331,7 +331,7 @@ async function bootstrap(): Promise<void> {
     // Track outline (pulses in the reinforced color or warn tone on missed green)
     const strokeColor =
       pulseStrength > 0 ? BRAIN_PULSE_COLORS[pulseKind] : 0x475569;
-    const strokeWidth = pulseStrength > 0 ? 1.5 + pulseStrength * 1.5 : 1.5;
+    const strokeWidth = 1.5 + pulseStrength * 1.5;
     brainBarGraphics
       .roundRect(
         -halfW,
@@ -364,12 +364,9 @@ async function bootstrap(): Promise<void> {
     brainGreenLabel.text = `GREEN ${greenPct}%`;
     brainRedLabel.text = `${redPct}% RED`;
 
-    const greenScale =
-      pulseStrength > 0 && pulseKind === 'green' ? 1 + pulseStrength * 0.16 : 1;
-    const redScale =
-      pulseStrength > 0 && pulseKind === 'red' ? 1 + pulseStrength * 0.16 : 1;
-    brainGreenLabel.scale.set(greenScale);
-    brainRedLabel.scale.set(redScale);
+    const pulseScale = 1 + pulseStrength * 0.16;
+    brainGreenLabel.scale.set(pulseKind === 'green' ? pulseScale : 1);
+    brainRedLabel.scale.set(pulseKind === 'red' ? pulseScale : 1);
   };
 
   renderBrainMeter(displayedGreenProb, 0, 'green');

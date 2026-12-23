@@ -58,18 +58,10 @@ export class CubeBrain {
     this.greenProbability = this.initialGreenProbability;
   }
 
-  getGreenProbability(): number {
-    return this.greenProbability;
-  }
-
-  getRedProbability(): number {
-    return roundProbability(1 - this.greenProbability);
-  }
-
   getState(): CubeBrainState {
     return {
       greenProbability: this.greenProbability,
-      redProbability: this.getRedProbability(),
+      redProbability: roundProbability(1 - this.greenProbability),
     };
   }
 

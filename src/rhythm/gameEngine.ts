@@ -6,7 +6,7 @@ import {
   type CubeBrainState,
 } from './cubeBrain';
 
-export type { ActiveBoxColor, CubeBrainOptions, CubeBrainState };
+export type { ActiveBoxColor };
 
 export const HIT_WINDOW_MS = 120;
 
@@ -86,7 +86,7 @@ export function findNearestLandingBeat(beatFloat: number): number {
  */
 export class RhythmGameEngine {
   readonly clock: BeatClock;
-  readonly brain: CubeBrain;
+  private readonly brain: CubeBrain;
   private currentCycle: CycleState | null = null;
   private previousCycle: CycleState | null = null;
   private score = 0;
