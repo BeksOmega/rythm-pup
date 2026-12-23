@@ -3,6 +3,7 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
+  type ActiveBoxColor,
   type BoxColor,
   type JudgmentResult,
   RhythmGameEngine,
@@ -14,9 +15,12 @@ const FONT_FAMILY =
 const BOX_SIZE = 88;
 const BOX_RADIUS = 14;
 const MAX_JUMP_HEIGHT_PX = 135;
-const BEAT_INDICATOR_OFFSET_Y = 42;
-const FEEDBACK_OFFSET_BELOW_BEAT_Y = 44;
-const FEEDBACK_BOTTOM_CLEARANCE_PX = 148;
+const BEAT_INDICATOR_OFFSET_Y = 38;
+const BRAIN_METER_OFFSET_BELOW_BEAT_Y = 54;
+const FEEDBACK_OFFSET_BELOW_BRAIN_Y = 34;
+const FEEDBACK_BOTTOM_CLEARANCE_PX = 186;
+const BRAIN_METER_HEIGHT = 12;
+const BRAIN_METER_RADIUS = 6;
 
 const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
   neutral: { fill: 0x64748b, stroke: 0x94a3b8 },
@@ -33,10 +37,21 @@ interface HitPulse {
   color: number;
 }
 
+interface BrainPulse {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  color: ActiveBoxColor;
+}
+
 function formatOffsetMs(offsetMs: number): string {
   const rounded = Math.round(offsetMs);
   const sign = rounded > 0 ? '+' : '';
   return `${sign}${rounded} ms`;
+}
+
+function formatPercent(probability: number): string {
+  return `${Math.round(probability * 100)}%`;
 }
 
 function formatJudgment(result: JudgmentResult): {
@@ -46,9 +61,15 @@ function formatJudgment(result: JudgmentResult): {
   const offset = formatOffsetMs(result.offsetMs);
   switch (result.outcome) {
     case 'hit':
-      return { text: `HIT! +1 (${offset})`, tone: 'hit' };
+      return {
+        text: `HIT! +1 · Reinforced GREEN (${formatPercent(result.brain.greenProbability)}) (${offset})`,
+        tone: 'hit',
+      };
     case 'wrong-color':
-      return { text: `WRONG COLOR — Red (${offset})`, tone: 'miss' };
+      return {
+        text: `WRONG COLOR — Reinforced RED (${formatPercent(result.brain.redProbability)}) (${offset})`,
+        tone: 'miss',
+      };
     case 'too-early':
       return { text: `TOO EARLY (${offset})`, tone: 'warn' };
     case 'too-late':
@@ -69,6 +90,8 @@ function getRequiredElement<T extends HTMLElement>(id: string): T {
 async function bootstrap(): Promise<void> {
   const appContainer = getRequiredElement<HTMLDivElement>('app');
   const toggleBtn = getRequiredElement<HTMLButtonElement>('toggle-btn');
+  const resetBrainBtn =
+    getRequiredElement<HTMLButtonElement>('reset-brain-btn');
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
   const bpmValue = getRequiredElement<HTMLSpanElement>('bpm-value');
   const scoreValue = getRequiredElement<HTMLSpanElement>('score-value');
@@ -119,12 +142,60 @@ async function bootstrap(): Promise<void> {
   const landLabel = createBeatLabel('LAND', 46);
 
   beatIndicatorContainer.addChild(jumpDot, landDot, jumpLabel, landLabel);
+
+  // Cube brain learned tendency meter
+  const brainMeterContainer = new Container();
+  const brainBarGraphics = new Graphics();
+  const brainGreenLabel = new Text({
+    text: 'GREEN 50%',
+    style: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 11,
+      fontWeight: '700',
+      fill: 0x86efac,
+      letterSpacing: 0.6,
+    },
+  });
+  brainGreenLabel.anchor.set(0, 0.5);
+
+  const brainTitleLabel = new Text({
+    text: 'CUBE BRAIN',
+    style: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 10,
+      fontWeight: '700',
+      fill: 0x94a3b8,
+      letterSpacing: 1.2,
+    },
+  });
+  brainTitleLabel.anchor.set(0.5, 0.5);
+
+  const brainRedLabel = new Text({
+    text: '50% RED',
+    style: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 11,
+      fontWeight: '700',
+      fill: 0xfca5a5,
+      letterSpacing: 0.6,
+    },
+  });
+  brainRedLabel.anchor.set(1, 0.5);
+
+  brainMeterContainer.addChild(
+    brainBarGraphics,
+    brainGreenLabel,
+    brainTitleLabel,
+    brainRedLabel,
+  );
+
   stageRoot.addChild(
     groundGraphics,
     shadowGraphics,
     pulseRingGraphics,
     boxGraphics,
     beatIndicatorContainer,
+    brainMeterContainer,
   );
   app.stage.addChild(stageRoot);
 
@@ -143,6 +214,7 @@ async function bootstrap(): Promise<void> {
   };
 
   let groundY = 0;
+  let brainMeterWidth = 260;
 
   const layoutStage = (width: number, height: number): void => {
     const maxGroundY = Math.max(
@@ -170,7 +242,15 @@ async function bootstrap(): Promise<void> {
 
     const beatIndicatorY = groundY + BEAT_INDICATOR_OFFSET_Y;
     beatIndicatorContainer.position.set(centerX, beatIndicatorY);
-    feedbackWrap.style.top = `${beatIndicatorY + FEEDBACK_OFFSET_BELOW_BEAT_Y}px`;
+
+    brainMeterWidth = Math.round(Math.min(300, Math.max(256, width - 48)));
+    const brainMeterY = beatIndicatorY + BRAIN_METER_OFFSET_BELOW_BEAT_Y;
+    brainMeterContainer.position.set(centerX, brainMeterY);
+    brainGreenLabel.position.set(-brainMeterWidth / 2, -12);
+    brainTitleLabel.position.set(0, -12);
+    brainRedLabel.position.set(brainMeterWidth / 2, -12);
+
+    feedbackWrap.style.top = `${brainMeterY + FEEDBACK_OFFSET_BELOW_BRAIN_Y}px`;
   };
 
   drawBox('neutral');
@@ -189,11 +269,128 @@ async function bootstrap(): Promise<void> {
     color: BOX_COLORS.green.fill,
   };
 
+  const brainPulse: BrainPulse = {
+    active: false,
+    elapsed: 0,
+    duration: 0.35,
+    color: 'green',
+  };
+
+  let displayedGreenProb = engine.getBrainState().greenProbability;
+
   const triggerHitPulse = (color: number): void => {
     hitPulse.active = true;
     hitPulse.elapsed = 0;
     hitPulse.color = color;
   };
+
+  const triggerBrainPulse = (color: ActiveBoxColor): void => {
+    brainPulse.active = true;
+    brainPulse.elapsed = 0;
+    brainPulse.color = color;
+  };
+
+  const renderBrainMeter = (
+    greenProb: number,
+    pulseStrength: number,
+    pulseColor: ActiveBoxColor,
+  ): void => {
+    const halfW = brainMeterWidth / 2;
+    const barY = 6;
+    const greenWidth = Math.max(
+      0,
+      Math.min(brainMeterWidth, brainMeterWidth * greenProb),
+    );
+    const splitX = -halfW + greenWidth;
+
+    brainBarGraphics.clear();
+
+    // Base track (red right half fills full rounded bar underneath)
+    brainBarGraphics
+      .roundRect(
+        -halfW,
+        barY - BRAIN_METER_HEIGHT / 2,
+        brainMeterWidth,
+        BRAIN_METER_HEIGHT,
+        BRAIN_METER_RADIUS,
+      )
+      .fill({ color: BOX_COLORS.red.fill, alpha: 0.85 });
+
+    // Green left segment with rounded left corners and flat inner edge at splitX
+    if (greenWidth > 0) {
+      const capWidth = Math.min(greenWidth, BRAIN_METER_RADIUS * 2);
+      brainBarGraphics.roundRect(
+        -halfW,
+        barY - BRAIN_METER_HEIGHT / 2,
+        capWidth,
+        BRAIN_METER_HEIGHT,
+        BRAIN_METER_RADIUS,
+      );
+
+      if (greenWidth > BRAIN_METER_RADIUS) {
+        const bodyWidth =
+          greenWidth >= brainMeterWidth - BRAIN_METER_RADIUS
+            ? brainMeterWidth - BRAIN_METER_RADIUS * 2
+            : greenWidth - BRAIN_METER_RADIUS;
+        if (bodyWidth > 0) {
+          brainBarGraphics.rect(
+            -halfW + BRAIN_METER_RADIUS,
+            barY - BRAIN_METER_HEIGHT / 2,
+            bodyWidth,
+            BRAIN_METER_HEIGHT,
+          );
+        }
+      }
+      brainBarGraphics.fill({ color: BOX_COLORS.green.fill, alpha: 0.9 });
+    }
+
+    // Track outline (pulses in the reinforced color after an on-beat hit)
+    const strokeColor =
+      pulseStrength > 0 ? BOX_COLORS[pulseColor].stroke : 0x475569;
+    const strokeWidth = pulseStrength > 0 ? 1.5 + pulseStrength * 1.5 : 1.5;
+    brainBarGraphics
+      .roundRect(
+        -halfW,
+        barY - BRAIN_METER_HEIGHT / 2,
+        brainMeterWidth,
+        BRAIN_METER_HEIGHT,
+        BRAIN_METER_RADIUS,
+      )
+      .stroke({ width: strokeWidth, color: strokeColor, alpha: 0.9 });
+
+    // Center 50/50 neutral tick mark
+    brainBarGraphics
+      .moveTo(0, barY - BRAIN_METER_HEIGHT / 2 - 2)
+      .lineTo(0, barY + BRAIN_METER_HEIGHT / 2 + 2)
+      .stroke({ width: 1.5, color: 0x94a3b8, alpha: 0.65 });
+
+    // Learned tendency marker pill at the green/red split point
+    brainBarGraphics
+      .roundRect(
+        splitX - 2.5,
+        barY - BRAIN_METER_HEIGHT / 2 - 3,
+        5,
+        BRAIN_METER_HEIGHT + 6,
+        2.5,
+      )
+      .fill({ color: 0xf8fafc });
+
+    const greenPct = Math.round(greenProb * 100);
+    const redPct = 100 - greenPct;
+    brainGreenLabel.text = `GREEN ${greenPct}%`;
+    brainRedLabel.text = `${redPct}% RED`;
+
+    const greenScale =
+      pulseStrength > 0 && pulseColor === 'green'
+        ? 1 + pulseStrength * 0.16
+        : 1;
+    const redScale =
+      pulseStrength > 0 && pulseColor === 'red' ? 1 + pulseStrength * 0.16 : 1;
+    brainGreenLabel.scale.set(greenScale);
+    brainRedLabel.scale.set(redScale);
+  };
+
+  renderBrainMeter(displayedGreenProb, 0, 'green');
 
   const updateControlsUi = (running: boolean): void => {
     toggleBtn.textContent = running ? 'Stop' : 'Start';
@@ -229,6 +426,13 @@ async function bootstrap(): Promise<void> {
     });
   });
 
+  // Reset Brain button (returns cube tendency to neutral 50/50)
+  resetBrainBtn.addEventListener('click', () => {
+    resetBrainBtn.blur();
+    engine.resetBrain();
+    setFeedback('Brain reset — back to 50% Green / 50% Red', 'neutral');
+  });
+
   // Live BPM slider
   bpmSlider.addEventListener('input', () => {
     const requestedBpm = Number(bpmSlider.value);
@@ -252,6 +456,10 @@ async function bootstrap(): Promise<void> {
 
     const feedback = formatJudgment(result);
     setFeedback(feedback.text, feedback.tone);
+
+    if (result.reinforcedColor !== null) {
+      triggerBrainPulse(result.reinforcedColor);
+    }
 
     if (result.outcome === 'hit') {
       triggerHitPulse(BOX_COLORS.green.fill);
@@ -326,6 +534,26 @@ async function bootstrap(): Promise<void> {
           .stroke({ width: 3, color: hitPulse.color, alpha });
       }
     }
+
+    // Smoothly animate cube brain tendency meter and reinforcement pulse
+    const targetGreenProb = engine.getBrainState().greenProbability;
+    const lerpFactor = Math.min(1, (ticker.deltaMS / 1000) * 14);
+    displayedGreenProb += (targetGreenProb - displayedGreenProb) * lerpFactor;
+    if (Math.abs(targetGreenProb - displayedGreenProb) < 0.0005) {
+      displayedGreenProb = targetGreenProb;
+    }
+
+    let brainPulseStrength = 0;
+    if (brainPulse.active) {
+      brainPulse.elapsed += ticker.deltaMS / 1000;
+      const t = brainPulse.elapsed / brainPulse.duration;
+      if (t >= 1) {
+        brainPulse.active = false;
+      } else {
+        brainPulseStrength = 1 - t;
+      }
+    }
+    renderBrainMeter(displayedGreenProb, brainPulseStrength, brainPulse.color);
 
     // Detect missed green landings once their +120 ms window has elapsed
     const missedBeat = engine.consumeMissedGreenBeat(nowSec);

@@ -1,10 +1,17 @@
 import { BeatClock, DEFAULT_BPM } from './beatClock';
+import {
+  type ActiveBoxColor,
+  CubeBrain,
+  type CubeBrainOptions,
+  type CubeBrainState,
+} from './cubeBrain';
+
+export type { ActiveBoxColor, CubeBrainOptions, CubeBrainState };
 
 export const HIT_WINDOW_MS = 120;
 
 const WINDOW_EPSILON_MS = 1e-6;
 
-export type ActiveBoxColor = 'green' | 'red';
 export type BoxColor = 'neutral' | ActiveBoxColor;
 
 export type HitOutcome =
@@ -20,6 +27,10 @@ export interface JudgmentResult {
   boxColor: ActiveBoxColor;
   /** Updated cumulative score. */
   score: number;
+  /** Color reinforced in the cube brain by this press, or null if no reinforcement occurred. */
+  reinforcedColor: ActiveBoxColor | null;
+  /** Snapshot of the cube brain's learned probabilities after this judgment. */
+  brain: CubeBrainState;
 }
 
 export interface VisualState {
@@ -51,6 +62,8 @@ interface CycleState {
 export interface RhythmGameOptions {
   initialBpm?: number;
   random?: () => number;
+  brain?: CubeBrain;
+  brainOptions?: CubeBrainOptions;
 }
 
 /**
@@ -72,22 +85,35 @@ export function findNearestLandingBeat(beatFloat: number): number {
 
 /**
  * Pure game engine coordinating beat timing, jump/rest alternation,
- * per-jump random green/red color assignment, and ±120 ms Spacebar hit judgment.
+ * reinforcement-driven green/red color selection, and ±120 ms Spacebar hit judgment.
  */
 export class RhythmGameEngine {
   readonly clock: BeatClock;
-  private readonly random: () => number;
+  readonly brain: CubeBrain;
   private currentCycle: CycleState | null = null;
   private previousCycle: CycleState | null = null;
   private score = 0;
 
   constructor(options: RhythmGameOptions = {}) {
     this.clock = new BeatClock(options.initialBpm ?? DEFAULT_BPM);
-    this.random = options.random ?? Math.random;
+    this.brain =
+      options.brain ??
+      new CubeBrain({
+        ...options.brainOptions,
+        random: options.random ?? options.brainOptions?.random,
+      });
   }
 
   getScore(): number {
     return this.score;
+  }
+
+  getBrainState(): CubeBrainState {
+    return this.brain.getState();
+  }
+
+  resetBrain(): void {
+    this.brain.reset();
   }
 
   getBpm(): number {
@@ -102,6 +128,7 @@ export class RhythmGameEngine {
     this.score = 0;
     this.currentCycle = null;
     this.previousCycle = null;
+    this.brain.reset();
     this.clock.start(startTimeSec);
   }
 
@@ -144,7 +171,9 @@ export class RhythmGameEngine {
    * Evaluates a Spacebar press at `pressTimeSec` against the nearest landing (odd) beat.
    * Must only be called while the engine is running.
    * Awards +1 if the cycle's box is green, press is within ±120 ms, and that beat
-   * has not already been judged.
+   * has not already been judged. Any on-beat press (within ±120 ms) reinforces
+   * the current cycle's color in the cube brain; off-beat or duplicate presses
+   * do not reinforce either color.
    */
   judgePress(pressTimeSec: number): JudgmentResult {
     const beatFloat = this.clock.getBeatPosition(pressTimeSec);
@@ -156,10 +185,13 @@ export class RhythmGameEngine {
     const cycle = this.getOrCreateCycle(cycleIndex);
 
     let outcome: HitOutcome;
+    let reinforcedColor: ActiveBoxColor | null = null;
     if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
+      reinforcedColor = cycle.color;
+      this.brain.reinforce(cycle.color);
       if (cycle.color === 'green') {
         this.score += 1;
         outcome = 'hit';
@@ -176,6 +208,8 @@ export class RhythmGameEngine {
       targetBeat,
       boxColor: cycle.color,
       score: this.score,
+      reinforcedColor,
+      brain: this.brain.getState(),
     };
   }
 
@@ -228,7 +262,7 @@ export class RhythmGameEngine {
     }
     const next: CycleState = {
       index: cycleIndex,
-      color: this.random() < 0.5 ? 'green' : 'red',
+      color: this.brain.chooseColor(),
       judged: false,
       missReported: false,
     };

@@ -312,3 +312,117 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(atNewBeatTime.offsetMs).toBeCloseTo(30, 5);
   });
 });
+
+describe('CubeBrain integration with RhythmGameEngine', () => {
+  it('reinforces green on green hits and shifts future cycle selection', () => {
+    // Cycle 0 rolls 0.2 -> green (since 0.2 < 0.5).
+    // After hitting green (0.5 -> 0.6), cycle 1 rolls 0.55 -> green (since 0.55 < 0.6)!
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: createSequenceRandom([0.2, 0.55]),
+      brainOptions: { reinforcementStep: 0.1 },
+    });
+    engine.start(0);
+
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+
+    const hit0 = engine.judgePress(0.5);
+    expect(hit0).toMatchObject({
+      outcome: 'hit',
+      boxColor: 'green',
+      reinforcedColor: 'green',
+      score: 1,
+    });
+    expect(hit0.brain.greenProbability).toBe(0.6);
+
+    // Cycle 1 (beat 2 at t = 1.0s) uses updated 0.6 green probability -> 0.55 becomes green
+    expect(engine.getVisualState(1.25).boxColor).toBe('green');
+  });
+
+  it('reinforces red on on-beat red presses (wrong-color) without awarding points', () => {
+    // Cycle 0 rolls 0.8 -> red (0.8 >= 0.5).
+    // After pressing on red (greenProb 0.5 -> 0.4), cycle 1 rolls 0.45 -> red (0.45 >= 0.4)!
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: createSequenceRandom([0.8, 0.45]),
+      brainOptions: { reinforcementStep: 0.1 },
+    });
+    engine.start(0);
+
+    const redPress = engine.judgePress(0.5);
+    expect(redPress).toMatchObject({
+      outcome: 'wrong-color',
+      boxColor: 'red',
+      reinforcedColor: 'red',
+      score: 0,
+    });
+    expect(redPress.brain.greenProbability).toBe(0.4);
+    expect(redPress.brain.redProbability).toBe(0.6);
+
+    // Cycle 1 uses updated 0.4 green probability -> 0.45 becomes red
+    expect(engine.getVisualState(1.25).boxColor).toBe('red');
+  });
+
+  it('does not reinforce on too-early, too-late, duplicate, or missed beats', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => 0.1, // always green
+      brainOptions: { reinforcementStep: 0.1 },
+    });
+    engine.start(0);
+
+    // Off-beat presses on cycle 0 (beat 1 at t = 0.5s)
+    const early = engine.judgePress(0.5 - 0.15);
+    expect(early.outcome).toBe('too-early');
+    expect(early.reinforcedColor).toBeNull();
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+
+    const late = engine.judgePress(0.5 + 0.15);
+    expect(late.outcome).toBe('too-late');
+    expect(late.reinforcedColor).toBeNull();
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+
+    // Missed green beat on cycle 0 does not alter brain probability
+    expect(engine.consumeMissedGreenBeat(0.7)).toBe(1);
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+
+    // On-beat hit on cycle 1 (beat 3 at t = 1.5s) reinforces once
+    const hit = engine.judgePress(1.5);
+    expect(hit.reinforcedColor).toBe('green');
+    expect(engine.getBrainState().greenProbability).toBe(0.6);
+
+    // Duplicate press on cycle 1 does not reinforce again
+    const dup = engine.judgePress(1.52);
+    expect(dup.outcome).toBe('duplicate');
+    expect(dup.reinforcedColor).toBeNull();
+    expect(engine.getBrainState().greenProbability).toBe(0.6);
+  });
+
+  it('resets the brain on engine.start() and via engine.resetBrain()', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => 0.1,
+      brainOptions: { reinforcementStep: 0.1 },
+    });
+    engine.start(0);
+
+    engine.judgePress(0.5);
+    expect(engine.getBrainState().greenProbability).toBe(0.6);
+
+    engine.resetBrain();
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+
+    engine.judgePress(1.5);
+    expect(engine.getBrainState().greenProbability).toBe(0.6);
+
+    // Restarting the game also resets the brain to neutral 50/50
+    engine.start(10);
+    expect(engine.getBrainState()).toEqual({
+      greenProbability: 0.5,
+      redProbability: 0.5,
+      greenReinforcements: 0,
+      redReinforcements: 0,
+      lastReinforced: null,
+    });
+  });
+});
