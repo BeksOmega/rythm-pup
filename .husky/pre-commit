@@ -1,0 +1,1 @@
+npx lint-staged --hide-all
