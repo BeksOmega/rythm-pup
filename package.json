@@ -10,12 +10,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "lint": "biome lint .",
+    "format": "biome check --write .",
+    "format:check": "biome format .",
+    "check": "biome ci --error-on-warnings .",
     "prepare": "husky"
   },
   "dependencies": {
     "pixi.js": "^8.9.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^22.0.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",

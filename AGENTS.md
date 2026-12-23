@@ -17,16 +17,24 @@ Running `npm install` automatically activates the Husky Git hooks via the `prepa
 
 ## Local Validation Checks
 
-Run the same checks that `.github/workflows/ci.yml` executes before pushing changes:
+Before opening or updating a pull request, run all checks executed by the `verify` job in `.github/workflows/ci.yml`:
 
-- `npm run typecheck`
-- `npm test`
-- `npm run build`
+```bash
+npm run check
+npm run typecheck
+npm test
+npm run build
+```
 
-See [Available Scripts](README.md#available-scripts) for what each script does.
+All four commands must exit with status `0`. See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
+
+## Linting and Formatting
+
+This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting and formatting TypeScript, JavaScript, JSON, and CSS files (2-space indentation, single quotes in TS/JS, and semicolons). Markdown and HTML files are excluded from Biome checks.
 
 ### Guardrails
 
+- Do not disable recommended Biome rules or add inline suppressions to silence lint errors unless explicitly justified.
 - Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`).
 - Keep all existing npm scripts in `package.json` intact.
 
