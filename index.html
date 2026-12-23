@@ -45,6 +45,14 @@
             Start
           </button>
 
+          <button
+            id="reset-brain-btn"
+            type="button"
+            class="btn-secondary"
+          >
+            Reset Brain
+          </button>
+
           <label class="bpm-control" for="bpm-slider">
             <span class="hud-label">Tempo</span>
             <input
@@ -53,16 +61,18 @@
               min="60"
               max="180"
               step="1"
-              value="110"
+              value="80"
             />
-            <span id="bpm-value" class="bpm-readout">110 BPM</span>
+            <span id="bpm-value" class="bpm-readout">80 BPM</span>
           </label>
         </div>
 
         <p class="instructions">
           Press <kbd>Space</kbd> on the beat when the
           <span class="text-green">GREEN</span> box lands (&plusmn;120 ms) for
-          +1 point. Don&rsquo;t press on <span class="text-red">RED</span>!
+          +1 point. Green hits teach the cube to pick
+          <span class="text-green">GREEN</span> more often; pressing on
+          <span class="text-red">RED</span> undoes that training!
         </p>
       </footer>
     </div>

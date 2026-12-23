@@ -213,6 +213,31 @@ body {
   background: #b91c1c;
 }
 
+.btn-secondary {
+  appearance: none;
+  border: 1px solid var(--panel-border);
+  background: rgba(30, 41, 59, 0.9);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 80ms ease;
+}
+
+.btn-secondary:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.btn-secondary:active {
+  transform: scale(0.98);
+}
+
 .bpm-control {
   display: flex;
   align-items: center;
