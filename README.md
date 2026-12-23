@@ -49,15 +49,20 @@ src/
 
 ## CI/CD & GitHub Pages PR Previews
 
-Two workflows live in `.github/workflows/`:
+Three workflows live in `.github/workflows/`, alongside `.github/dependabot.yml`:
 
 1. **`ci.yml`** (runs on pushes to `main` and PRs):
    - Runs `npm ci`, `npm run check`, `npm run unused-deps`, `npm run typecheck`, `npm test`, and `npm run build`.
    - Dynamically sets `VITE_BASE_PATH` to `/rythm-pup/` on `main` and `/rythm-pup/pr-preview/pr-<number>/` on pull requests so all Vite asset URLs resolve cleanly.
    - Deploys `main` to the root of the `gh-pages` branch (preserving `pr-preview/`).
-   - Deploys open PRs from this repository to `gh-pages` under `pr-preview/pr-<number>/` and posts/updates a PR comment with the live preview URL.
+   - Deploys open PRs from this repository (excluding `dependabot[bot]`) to `gh-pages` under `pr-preview/pr-<number>/` and posts/updates a PR comment with the live preview URL.
 2. **`pr-preview-cleanup.yml`** (runs when a PR is closed):
-   - Deletes `pr-preview/pr-<number>/` from the `gh-pages` branch and updates the PR comment.
+   - Deletes `pr-preview/pr-<number>/` from the `gh-pages` branch and updates the PR comment (skips `dependabot[bot]` PRs).
+3. **`dependency-audit.yml`** (runs on pushes to `main`, PRs touching `package.json` or `package-lock.json`, weekly on a schedule, and via `workflow_dispatch`):
+   - Runs `npm audit --omit=dev --audit-level=high` as a blocking check for high and critical production advisories (you can run the same command locally before opening a PR).
+   - On scheduled and manual runs, also executes a full `npm audit --audit-level=high` report and publishes findings (including dev-only advisories) to the workflow job summary.
+
+Automated weekly dependency updates are configured in **`.github/dependabot.yml`** for both `npm` (grouping minor and patch dev-dependency updates) and `github-actions` (grouping all action updates together).
 
 ### One-Time GitHub Repository Setup
 

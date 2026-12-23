@@ -27,7 +27,13 @@ npm test
 npm run build
 ```
 
-All five commands must exit with status `0`. See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
+All five commands must exit with status `0`. When modifying `package.json` or `package-lock.json`, also run the production dependency audit check executed by `.github/workflows/dependency-audit.yml`:
+
+```bash
+npm audit --omit=dev --audit-level=high
+```
+
+See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
 
@@ -44,6 +50,6 @@ This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting an
 Commits are guarded by [Husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged):
 
 1. **`.husky/pre-commit`** runs `npx lint-staged --hide-all`.
-2. **`lint-staged.config.js`** runs `tsc --noEmit` (project-wide) and `vitest related --run` when added, modified, or renamed `*.{ts,tsx}` files are staged. Other commits, including ones that only delete TypeScript files, skip both checks and rely on CI.
+2. **`lint-staged.config.js`** runs strict, read-only Biome checks (`biome ci --error-on-warnings --no-errors-on-unmatched`) on staged files to match `npm run check` in CI, and runs `tsc --noEmit` (project-wide) and `vitest related --run` when added, modified, or renamed `*.{ts,tsx}` files are staged. If Biome reports formatting or lint issues, run `npm run format` to apply safe fixes and stage the updated files again. Commits that only delete files skip these staged-file checks and rely on CI.
 3. Because `--hide-all` is enabled, `lint-staged` hides unstaged changes and untracked files before running checks and restores them afterward, so checks validate only the staged content.
 4. **Extensibility:** Future linters or formatters can be added directly to `lint-staged.config.js` without changing `.husky/pre-commit`.
