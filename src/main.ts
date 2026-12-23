@@ -100,31 +100,23 @@ async function bootstrap(): Promise<void> {
   const jumpDot = new Graphics();
   const landDot = new Graphics();
 
-  const jumpLabel = new Text({
-    text: 'JUMP',
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: 11,
-      fontWeight: '700',
-      fill: 0x94a3b8,
-      letterSpacing: 1.2,
-    },
-  });
-  jumpLabel.anchor.set(0.5);
-  jumpLabel.position.set(-46, 22);
-
-  const landLabel = new Text({
-    text: 'LAND',
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: 11,
-      fontWeight: '700',
-      fill: 0x94a3b8,
-      letterSpacing: 1.2,
-    },
-  });
-  landLabel.anchor.set(0.5);
-  landLabel.position.set(46, 22);
+  const createBeatLabel = (text: string, x: number): Text => {
+    const label = new Text({
+      text,
+      style: {
+        fontFamily: FONT_FAMILY,
+        fontSize: 11,
+        fontWeight: '700',
+        fill: 0x94a3b8,
+        letterSpacing: 1.2,
+      },
+    });
+    label.anchor.set(0.5);
+    label.position.set(x, 22);
+    return label;
+  };
+  const jumpLabel = createBeatLabel('JUMP', -46);
+  const landLabel = createBeatLabel('LAND', 46);
 
   beatIndicatorContainer.addChild(jumpDot, landDot, jumpLabel, landLabel);
   stageRoot.addChild(
@@ -150,7 +142,7 @@ async function bootstrap(): Promise<void> {
       .stroke({ width: 3, color: palette.stroke, alpha: 0.9 });
   };
 
-  let groundY = Math.round(app.screen.height * 0.62);
+  let groundY = 0;
 
   const layoutStage = (width: number, height: number): void => {
     groundY = Math.round(height * 0.62);
@@ -220,9 +212,8 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    const selectedBpm = Number(bpmSlider.value);
     void audio.start((startTimeSec) => {
-      engine.start(startTimeSec, selectedBpm);
+      engine.start(startTimeSec);
       scoreValue.textContent = String(engine.getScore());
       updateControlsUi(true);
       setFeedback('Listen to the beat — hit Space on GREEN landings!', 'neutral');

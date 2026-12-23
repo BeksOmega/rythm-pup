@@ -3,7 +3,6 @@ import { BeatClock, DEFAULT_BPM } from './beatClock';
 export const HIT_WINDOW_MS = 120;
 
 const WINDOW_EPSILON_MS = 1e-6;
-const MAX_CACHED_CYCLES = 64;
 
 export type ActiveBoxColor = 'green' | 'red';
 export type BoxColor = 'neutral' | ActiveBoxColor;
@@ -24,18 +23,11 @@ export interface JudgmentResult {
   targetBeat: number | null;
   /** The box color for the evaluated cycle. */
   boxColor: BoxColor;
-  /** Points awarded by this press (+1 on valid green hit, 0 otherwise). */
-  scoreDelta: number;
   /** Updated cumulative score. */
   score: number;
 }
 
 export interface VisualState {
-  running: boolean;
-  beatFloat: number;
-  beatIndex: number;
-  /** Fractional beat progress in [0, 1). */
-  phase: number;
   isJumpBeat: boolean;
   isLandingBeat: boolean;
   /** Normalized parabolic jump height in [0, 1]. 0 when resting or stopped. */
@@ -44,6 +36,21 @@ export interface VisualState {
   boxColor: BoxColor;
   /** Visual metronome pulse strength in [0, 1], peaking at the start of every beat. */
   beatPulse: number;
+}
+
+const IDLE_VISUAL_STATE: VisualState = {
+  isJumpBeat: false,
+  isLandingBeat: false,
+  jumpHeight: 0,
+  boxColor: 'neutral',
+  beatPulse: 0,
+};
+
+interface CycleState {
+  index: number;
+  color: ActiveBoxColor;
+  judged: boolean;
+  missReported: boolean;
 }
 
 export interface RhythmGameOptions {
@@ -75,9 +82,8 @@ export function findNearestLandingBeat(beatFloat: number): number {
 export class RhythmGameEngine {
   readonly clock: BeatClock;
   private readonly random: () => number;
-  private readonly cycleColors = new Map<number, ActiveBoxColor>();
-  private readonly judgedLandingBeats = new Set<number>();
-  private readonly reportedMissedBeats = new Set<number>();
+  private currentCycle: CycleState | null = null;
+  private previousCycle: CycleState | null = null;
   private score = 0;
 
   constructor(options: RhythmGameOptions = {}) {
@@ -97,12 +103,11 @@ export class RhythmGameEngine {
     return this.clock.isRunning();
   }
 
-  start(startTimeSec: number, bpm?: number): void {
+  start(startTimeSec: number): void {
     this.score = 0;
-    this.cycleColors.clear();
-    this.judgedLandingBeats.clear();
-    this.reportedMissedBeats.clear();
-    this.clock.start(startTimeSec, bpm);
+    this.currentCycle = null;
+    this.previousCycle = null;
+    this.clock.start(startTimeSec);
   }
 
   stop(): void {
@@ -114,67 +119,24 @@ export class RhythmGameEngine {
   }
 
   /**
-   * Returns (and lazily assigns) the random green/red color for a 2-beat cycle.
-   * Cycle k covers jump beat 2k and landing/rest beat 2k + 1.
-   */
-  getColorForCycle(cycleIndex: number): ActiveBoxColor {
-    if (cycleIndex < 0) {
-      return 'green';
-    }
-    const existing = this.cycleColors.get(cycleIndex);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const color: ActiveBoxColor = this.random() < 0.5 ? 'green' : 'red';
-    this.cycleColors.set(cycleIndex, color);
-    this.pruneOldCycles(cycleIndex);
-    return color;
-  }
-
-  /**
    * Computes the current visual state at `timeSec` for rendering.
    */
   getVisualState(timeSec: number): VisualState {
     if (!this.clock.isRunning()) {
-      return {
-        running: false,
-        beatFloat: 0,
-        beatIndex: -1,
-        phase: 0,
-        isJumpBeat: false,
-        isLandingBeat: false,
-        jumpHeight: 0,
-        boxColor: 'neutral',
-        beatPulse: 0,
-      };
+      return IDLE_VISUAL_STATE;
     }
 
     const beat = this.clock.getBeatState(timeSec);
-
     if (beat.beatFloat < 0) {
-      return {
-        running: true,
-        beatFloat: beat.beatFloat,
-        beatIndex: beat.beatIndex,
-        phase: 0,
-        isJumpBeat: false,
-        isLandingBeat: false,
-        jumpHeight: 0,
-        boxColor: 'neutral',
-        beatPulse: 0,
-      };
+      return IDLE_VISUAL_STATE;
     }
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
-    const boxColor = this.getColorForCycle(cycleIndex);
+    const boxColor = this.getOrCreateCycle(cycleIndex).color;
     const jumpHeight = beat.isJumpBeat ? computeJumpHeight(beat.phase) : 0;
     const beatPulse = Math.max(0, 1 - beat.phase * 4);
 
     return {
-      running: true,
-      beatFloat: beat.beatFloat,
-      beatIndex: beat.beatIndex,
-      phase: beat.phase,
       isJumpBeat: beat.isJumpBeat,
       isLandingBeat: beat.isLandingBeat,
       jumpHeight,
@@ -195,7 +157,6 @@ export class RhythmGameEngine {
         offsetMs: null,
         targetBeat: null,
         boxColor: 'neutral',
-        scoreDelta: 0,
         score: this.score,
       };
     }
@@ -207,51 +168,31 @@ export class RhythmGameEngine {
     const cycleIndex = (targetBeat - 1) / 2;
 
     // Only assign/read the cycle color once the jump beat (2 * cycleIndex) has begun.
-    const boxColor: BoxColor =
-      beatFloat >= cycleIndex * 2 ? this.getColorForCycle(cycleIndex) : 'neutral';
+    const cycle = beatFloat >= cycleIndex * 2 ? this.getOrCreateCycle(cycleIndex) : null;
+    const boxColor: BoxColor = cycle ? cycle.color : 'neutral';
 
-    if (this.judgedLandingBeats.has(targetBeat)) {
-      return {
-        outcome: 'duplicate',
-        offsetMs,
-        targetBeat,
-        boxColor,
-        scoreDelta: 0,
-        score: this.score,
-      };
-    }
-
-    if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
-      this.judgedLandingBeats.add(targetBeat);
-
+    let outcome: HitOutcome;
+    if (cycle?.judged) {
+      outcome = 'duplicate';
+    } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
+      if (cycle) {
+        cycle.judged = true;
+      }
       if (boxColor === 'green') {
         this.score += 1;
-        return {
-          outcome: 'hit',
-          offsetMs,
-          targetBeat,
-          boxColor,
-          scoreDelta: 1,
-          score: this.score,
-        };
+        outcome = 'hit';
+      } else {
+        outcome = 'wrong-color';
       }
-
-      return {
-        outcome: 'wrong-color',
-        offsetMs,
-        targetBeat,
-        boxColor,
-        scoreDelta: 0,
-        score: this.score,
-      };
+    } else {
+      outcome = offsetMs < 0 ? 'too-early' : 'too-late';
     }
 
     return {
-      outcome: offsetMs < 0 ? 'too-early' : 'too-late',
+      outcome,
       offsetMs,
       targetBeat,
       boxColor,
-      scoreDelta: 0,
       score: this.score,
     };
   }
@@ -275,53 +216,45 @@ export class RhythmGameEngine {
         ? Math.floor(beatFloat)
         : Math.floor(beatFloat) - 1;
 
-    if (latestOddBeat < 1) {
-      return null;
-    }
-
-    if (
-      this.judgedLandingBeats.has(latestOddBeat) ||
-      this.reportedMissedBeats.has(latestOddBeat)
-    ) {
-      return null;
-    }
-
     const cycleIndex = (latestOddBeat - 1) / 2;
-    const color = this.cycleColors.get(cycleIndex);
-    if (color !== 'green') {
+    const cycle = this.findCycle(cycleIndex);
+    if (!cycle || cycle.judged || cycle.missReported || cycle.color !== 'green') {
       return null;
     }
 
     const targetTimeSec = this.clock.getTimeForBeat(latestOddBeat);
     const elapsedMs = (timeSec - targetTimeSec) * 1000;
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
-      this.reportedMissedBeats.add(latestOddBeat);
+      cycle.missReported = true;
       return latestOddBeat;
     }
 
     return null;
   }
 
-  private pruneOldCycles(currentCycle: number): void {
-    const cutoffCycle = currentCycle - MAX_CACHED_CYCLES;
-    if (cutoffCycle <= 0) {
-      return;
+  private findCycle(cycleIndex: number): CycleState | null {
+    if (this.currentCycle?.index === cycleIndex) {
+      return this.currentCycle;
     }
-    for (const key of this.cycleColors.keys()) {
-      if (key < cutoffCycle) {
-        this.cycleColors.delete(key);
-      }
+    if (this.previousCycle?.index === cycleIndex) {
+      return this.previousCycle;
     }
-    const cutoffBeat = cutoffCycle * 2;
-    for (const beat of this.judgedLandingBeats) {
-      if (beat < cutoffBeat) {
-        this.judgedLandingBeats.delete(beat);
-      }
+    return null;
+  }
+
+  private getOrCreateCycle(cycleIndex: number): CycleState {
+    const existing = this.findCycle(cycleIndex);
+    if (existing) {
+      return existing;
     }
-    for (const beat of this.reportedMissedBeats) {
-      if (beat < cutoffBeat) {
-        this.reportedMissedBeats.delete(beat);
-      }
-    }
+    const next: CycleState = {
+      index: cycleIndex,
+      color: this.random() < 0.5 ? 'green' : 'red',
+      judged: false,
+      missReported: false,
+    };
+    this.previousCycle = this.currentCycle;
+    this.currentCycle = next;
+    return next;
   }
 }

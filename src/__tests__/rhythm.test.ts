@@ -163,7 +163,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
       outcome: 'hit',
       targetBeat: 1,
       boxColor: 'green',
-      scoreDelta: 1,
       score: 1,
     });
     expect(exact.offsetMs).toBeCloseTo(0, 6);
@@ -174,7 +173,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
       outcome: 'hit',
       targetBeat: 3,
       boxColor: 'green',
-      scoreDelta: 1,
       score: 2,
     });
     expect(earlyEdge.offsetMs).toBeCloseTo(-120, 6);
@@ -185,7 +183,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
       outcome: 'hit',
       targetBeat: 5,
       boxColor: 'green',
-      scoreDelta: 1,
       score: 3,
     });
     expect(lateEdge.offsetMs).toBeCloseTo(120, 6);
@@ -203,7 +200,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
       outcome: 'wrong-color',
       targetBeat: 1,
       boxColor: 'red',
-      scoreDelta: 0,
       score: 0,
     });
     expect(result.offsetMs).toBeCloseTo(10, 5);
@@ -221,7 +217,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(tooEarly).toMatchObject({
       outcome: 'too-early',
       targetBeat: 1,
-      scoreDelta: 0,
       score: 0,
     });
 
@@ -230,7 +225,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(tooLate).toMatchObject({
       outcome: 'too-late',
       targetBeat: 1,
-      scoreDelta: 0,
       score: 0,
     });
   });
@@ -250,7 +244,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(second).toMatchObject({
       outcome: 'duplicate',
       targetBeat: 1,
-      scoreDelta: 0,
       score: 1,
     });
   });
@@ -275,6 +268,24 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(engine.consumeMissedGreenBeat(0.7)).toBeNull();
   });
 
+  it('still reports a missed green beat if a late frame advances into the next cycle', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // beat 1 at t = 0.500s, beat 2 at t = 1.000s
+      random: createSequenceRandom([0.1, 0.9]), // cycle 0 green, cycle 1 red
+    });
+    engine.start(0);
+
+    // Cycle 0 is observed during beat 0
+    expect(engine.getVisualState(0.25).boxColor).toBe('green');
+
+    // Next frame arrives late, already in cycle 1 (beat 2.05 at t = 1.025s)
+    expect(engine.getVisualState(1.025).boxColor).toBe('red');
+
+    // Cycle 0's missed green beat (beat 1) is still detected once via previousCycle
+    expect(engine.consumeMissedGreenBeat(1.025)).toBe(1);
+    expect(engine.consumeMissedGreenBeat(1.05)).toBeNull();
+  });
+
   it('evaluates hit window accurately after a mid-run BPM change', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120, // 0.5s/beat
@@ -296,7 +307,6 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(atNewBeatTime).toMatchObject({
       outcome: 'hit',
       targetBeat: 1,
-      scoreDelta: 1,
       score: 1,
     });
     expect(atNewBeatTime.offsetMs).toBeCloseTo(30, 5);

@@ -43,18 +43,11 @@ export class BeatClock {
     return this.bpm;
   }
 
-  getBeatDurationSec(): number {
-    return 60 / this.bpm;
-  }
-
   isRunning(): boolean {
     return this.running;
   }
 
-  start(startTimeSec: number, bpm?: number): void {
-    if (bpm !== undefined) {
-      this.bpm = clampBpm(bpm);
-    }
+  start(startTimeSec: number): void {
     this.anchorTimeSec = startTimeSec;
     this.anchorBeatFloat = 0;
     this.running = true;

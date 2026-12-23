@@ -33,9 +33,10 @@ export class MetronomeAudio {
 
   /**
    * Creates/resumes the AudioContext (must be called inside a user gesture),
-   * returns the scheduled startTimeSec for beat 0, and starts lookahead scheduling.
+   * invokes `onClockStart` with the scheduled startTimeSec for beat 0, and
+   * starts lookahead scheduling.
    */
-  async start(onClockStart: (startTimeSec: number) => void): Promise<number> {
+  async start(onClockStart: (startTimeSec: number) => void): Promise<void> {
     const ctx = this.ensureContext();
     if (ctx.state === 'suspended') {
       await ctx.resume();
@@ -51,8 +52,6 @@ export class MetronomeAudio {
     this.schedulerTimer = window.setInterval(() => {
       this.scheduleAvailableBeats();
     }, LOOKAHEAD_INTERVAL_MS);
-
-    return startTimeSec;
   }
 
   stop(): void {
@@ -60,22 +59,8 @@ export class MetronomeAudio {
     this.nextBeatToSchedule = 0;
   }
 
-  dispose(): void {
-    this.stop();
-    if (this.audioContext) {
-      void this.audioContext.close();
-      this.audioContext = null;
-    }
-  }
-
   private ensureContext(): AudioContext {
-    if (!this.audioContext) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      this.audioContext = new AudioCtx();
-    }
+    this.audioContext ??= new AudioContext();
     return this.audioContext;
   }
 
