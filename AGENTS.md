@@ -4,7 +4,7 @@ Guidelines for contributors and coding agents working on `rythm-pup`.
 
 ## Environment
 
-- **Node.js:** Version 22 (matches `.github/workflows/ci.yml`)
+- **Node.js:** Version 22, at least 22.22.1 (required by `lint-staged`; `.github/workflows/ci.yml` also uses 22)
 - **Package Manager:** `npm`
 
 Install dependencies locally:
@@ -35,6 +35,6 @@ See [Available Scripts](README.md#available-scripts) for what each script does.
 Commits are guarded by [Husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged):
 
 1. **`.husky/pre-commit`** runs `npx lint-staged --hide-all`.
-2. **`lint-staged.config.js`** runs `tsc --noEmit` (project-wide) and `vitest related --run` when `*.{ts,tsx}` files are staged. Commits with no staged TypeScript files skip the local typecheck and rely on CI.
+2. **`lint-staged.config.js`** runs `tsc --noEmit` (project-wide) and `vitest related --run` when added, modified, or renamed `*.{ts,tsx}` files are staged. Other commits, including ones that only delete TypeScript files, skip both checks and rely on CI.
 3. Because `--hide-all` is enabled, `lint-staged` hides unstaged changes and untracked files before running checks and restores them afterward, so checks validate only the staged content.
 4. **Extensibility:** Future linters or formatters can be added directly to `lint-staged.config.js` without changing `.husky/pre-commit`.
