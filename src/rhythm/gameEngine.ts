@@ -21,7 +21,7 @@ export interface JudgmentResult {
   /** The odd landing beat index evaluated. */
   targetBeat: number;
   /** The box color for the evaluated cycle. */
-  boxColor: BoxColor;
+  boxColor: ActiveBoxColor;
   /** Updated cumulative score. */
   score: number;
 }

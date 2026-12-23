@@ -55,8 +55,6 @@ export class BeatClock {
 
   stop(): void {
     this.running = false;
-    this.anchorTimeSec = 0;
-    this.anchorBeatFloat = 0;
   }
 
   /**
