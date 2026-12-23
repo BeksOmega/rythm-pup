@@ -26,9 +26,9 @@ npm run dev
 | `npm test` | Run Vitest unit tests once |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run lint` | Run Biome linter across the codebase |
-| `npm run format` | Format supported files in place with Biome |
+| `npm run format` | Auto-fix formatting, safe lint issues, and assists in place (`biome check --write .`) |
 | `npm run format:check` | Check formatting with Biome without modifying files |
-| `npm run check` | Run strict Biome lint and format checks (`biome ci .`) |
+| `npm run check` | Run strict Biome lint, format, and assist checks, failing on warnings (`biome ci --error-on-warnings .`) |
 
 ## Project Structure
 
