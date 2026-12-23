@@ -11,100 +11,11 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131722'/%3E%3Crect x='7' y='11' width='18' height='14' rx='4' fill='%23e2e8f0'/%3E%3Crect x='9' y='6' width='5' height='7' rx='2' fill='%2394a3b8'/%3E%3Crect x='18' y='6' width='5' height='7' rx='2' fill='%2394a3b8'/%3E%3Ccircle cx='20' cy='16' r='1.8' fill='%230f172a'/%3E%3C/svg%3E"
     />
-    <title>Rythm Pup — Grey-box 2D Rhythm Runner</title>
+    <title>Rythm Pup</title>
   </head>
   <body>
     <div id="app">
-      <div id="stage-container" aria-label="Rhythm runner playfield"></div>
-
-      <header class="hud" id="hud">
-        <div class="hud-stats">
-          <div class="stat-card">
-            <span class="stat-label">Score</span>
-            <span class="stat-value" id="score-value">0</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label">Combo</span>
-            <span class="stat-value" id="combo-value">0x</span>
-          </div>
-          <div class="stat-card">
-            <span class="stat-label">Beat</span>
-            <span class="stat-value" id="beat-value">0 / 64</span>
-          </div>
-        </div>
-
-        <div class="hud-controls" id="hud-controls">
-          <div class="calibration-group" aria-label="Audio offset calibration">
-            <span class="calibration-label">Audio Offset</span>
-            <div class="calibration-row">
-              <button
-                type="button"
-                class="btn-small"
-                id="offset-minus"
-                aria-label="Decrease audio offset by 5 milliseconds"
-              >
-                -5ms
-              </button>
-              <input
-                type="range"
-                id="offset-slider"
-                min="-150"
-                max="150"
-                step="5"
-                value="0"
-                aria-label="Audio offset in milliseconds"
-              />
-              <button
-                type="button"
-                class="btn-small"
-                id="offset-plus"
-                aria-label="Increase audio offset by 5 milliseconds"
-              >
-                +5ms
-              </button>
-              <span class="offset-readout" id="offset-value">0 ms</span>
-            </div>
-          </div>
-
-          <button type="button" class="btn-secondary" id="restart-btn">
-            Restart
-          </button>
-        </div>
-      </header>
-
-      <div class="input-hint" id="input-hint">
-        Tap / Click or press <kbd>Space</kbd> on the beat
-      </div>
-
-      <div class="overlay" id="overlay" role="dialog" aria-modal="true">
-        <div class="overlay-card">
-          <p class="overlay-eyebrow">Grey-box Prototype • 120 BPM</p>
-          <h1 class="overlay-title" id="overlay-title">Rythm Pup</h1>
-          <p class="overlay-subtitle" id="overlay-subtitle">
-            Tap anywhere or press <kbd>Space</kbd> as each obstacle reaches the
-            cyan hit zone.
-          </p>
-
-          <div class="summary-grid hidden" id="summary-grid">
-            <div class="summary-item">
-              <span class="summary-label">Score</span>
-              <span class="summary-value" id="summary-score">0</span>
-            </div>
-            <div class="summary-item">
-              <span class="summary-label">Max Combo</span>
-              <span class="summary-value" id="summary-max-combo">0x</span>
-            </div>
-            <div class="summary-item">
-              <span class="summary-label">Perfect / Good / Miss</span>
-              <span class="summary-value" id="summary-breakdown">0 / 0 / 0</span>
-            </div>
-          </div>
-
-          <button type="button" class="btn-primary" id="start-btn">
-            Tap to Start
-          </button>
-        </div>
-      </div>
+      <div id="stage-container" aria-label="Rythm Pup stage"></div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

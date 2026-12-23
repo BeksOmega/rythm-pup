@@ -1,12 +1,11 @@
 # rythm-pup
 
-Minimal grey-box 2D rhythm runner prototype built with **Vite**, **TypeScript**, **PixiJS**, **Web Audio API**, and **Vitest**, with automated GitHub Pages production and per-PR preview deployments.
+Minimal web app scaffold built with **Vite**, **TypeScript**, **PixiJS**, and **Vitest**, with automated GitHub Pages production and per-PR preview deployments.
 
 ## Stack
 
 - **Build & Dev Server:** Vite + TypeScript (strict mode)
 - **2D Renderer:** PixiJS v8 (responsive desktop & mobile canvas)
-- **Rhythm Clock & Audio:** Native Web Audio API (`AudioContext.currentTime` master clock + synthesized kick/bass pulse, accented metronome click, and hit SFX — no external audio assets)
 - **Unit Testing:** Vitest
 
 ## Getting Started
@@ -27,33 +26,15 @@ npm run dev
 | `npm test` | Run Vitest unit tests once |
 | `npm run test:watch` | Run Vitest in watch mode |
 
-## Controls & Audio Calibration
-
-- **Start / Restart:** Tap/click the overlay button (or anywhere on the overlay) or press `Space`. This unlocks the Web Audio `AudioContext` cleanly on desktop and mobile browsers.
-- **Jump / Hit:** Tap/click anywhere on the canvas (`pointerdown`) or press `Space` when an obstacle reaches the cyan hit zone.
-- **Audio Offset (ms):** Adjust the slider or `-5ms` / `+5ms` buttons in the top HUD (`-150ms` to `+150ms`, persisted to `localStorage`).
-  - **Positive offset (`+ms`)**: Use when audio arrives late (e.g. Bluetooth headphones) so visuals and hit judgment delay to match what you hear.
-  - **Negative offset (`-ms`)**: Use if you feel consistently early relative to the visual hit zone.
-
 ## Project Structure
 
 ```text
 src/
-├── audio/
-│   └── rhythmAudio.ts        # AudioContext.currentTime clock & lookahead Web Audio synth
-├── game/
-│   └── runnerScene.ts        # PixiJS v8 grey-box runner, ground track, hit zone & obstacles
-├── rhythm/
-│   ├── __tests__/
-│   │   └── rhythm.test.ts    # Vitest unit tests for pure rhythm math & state
-│   ├── chart.ts              # Deterministic beat chart generator
-│   ├── clock.ts              # beatToTime, timeToBeat, getEffectiveTime (with offset)
-│   ├── judgment.ts           # Hit-window judgment (Perfect/Good/Miss) & note lookup
-│   ├── score.ts              # Pure score & combo state transitions
-│   ├── scroll.ts             # Beat-synced horizontal scroll positioning
-│   └── types.ts              # Shared TypeScript interfaces
-├── main.ts                   # App bootstrap, input handling, HUD & game loop
-└── styles.css                # Responsive desktop/mobile styling
+├── __tests__/
+│   └── layout.test.ts    # Vitest sanity tests for responsive stage layout
+├── layout.ts             # Pure responsive stage layout helper
+├── main.ts               # Minimal PixiJS v8 canvas mount & resize handler
+└── styles.css            # Full-viewport dark canvas styling
 ```
 
 ## CI/CD & GitHub Pages PR Previews
