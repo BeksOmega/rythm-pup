@@ -6,8 +6,7 @@ on:
       - closed
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: preview-${{ github.event.pull_request.number }}
@@ -18,12 +17,15 @@ jobs:
     name: Remove PR preview from gh-pages
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     concurrency:
       group: gh-pages-deploy
       queue: max
     steps:
       - name: Checkout gh-pages branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: gh-pages
 
@@ -42,7 +44,7 @@ jobs:
           fi
 
       - name: Update PR preview comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const marker = '<!-- rythm-pup-pr-preview -->';

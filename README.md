@@ -25,6 +25,10 @@ npm run dev
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
 | `npm test` | Run Vitest unit tests once |
 | `npm run test:watch` | Run Vitest in watch mode |
+| `npm run lint` | Run Biome linter across the codebase |
+| `npm run format` | Auto-fix formatting, safe lint issues, and assists in place (`biome check --write .`) |
+| `npm run format:check` | Check formatting with Biome without modifying files |
+| `npm run check` | Run strict Biome lint, format, and assist checks, failing on warnings (`biome ci --error-on-warnings .`) |
 
 ## Project Structure
 
@@ -47,7 +51,7 @@ src/
 Two workflows live in `.github/workflows/`:
 
 1. **`ci.yml`** (runs on pushes to `main` and PRs):
-   - Runs `npm ci`, `npm run typecheck`, `npm test`, and `npm run build`.
+   - Runs `npm ci`, `npm run check`, `npm run typecheck`, `npm test`, and `npm run build`.
    - Dynamically sets `VITE_BASE_PATH` to `/rythm-pup/` on `main` and `/rythm-pup/pr-preview/pr-<number>/` on pull requests so all Vite asset URLs resolve cleanly.
    - Deploys `main` to the root of the `gh-pages` branch (preserving `pr-preview/`).
    - Deploys open PRs from this repository to `gh-pages` under `pr-preview/pr-<number>/` and posts/updates a PR comment with the live preview URL.
