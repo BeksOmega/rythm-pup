@@ -1,0 +1,371 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_BPM, MIN_BPM } from '../rhythm/beatClock';
+import { RhythmGameEngine } from '../rhythm/gameEngine';
+import { StreakTracker } from '../rhythm/streakTracker';
+import { DEFAULT_GAME_TUNING, sanitizeGameTuning } from '../rhythm/tuning';
+
+function createSequenceRandom(values: number[]): () => number {
+  let index = 0;
+  return () => {
+    const value = values[index % values.length] ?? 0;
+    index += 1;
+    return value;
+  };
+}
+
+describe('sanitizeGameTuning', () => {
+  it('returns default tuning when called with no overrides', () => {
+    expect(sanitizeGameTuning()).toEqual(DEFAULT_GAME_TUNING);
+  });
+
+  it('clamps out-of-range values and enforces cross-field invariants', () => {
+    const sanitized = sanitizeGameTuning({
+      startingBpm: 170,
+      maxBpm: 120, // below startingBpm -> raised to startingBpm
+      bpmIncreaseAmount: 999,
+      bpmIncreaseInterval: 1,
+      maxStreak: 20,
+      deathThreshold: 25, // >= maxStreak -> clamped to maxStreak - 1
+      startingStreak: 5, // <= deathThreshold -> raised to deathThreshold + 1 (maxStreak)
+      greenHitGain: -10,
+      redHitPenalty: 999,
+    });
+
+    expect(sanitized.startingBpm).toBe(170);
+    expect(sanitized.maxBpm).toBe(170);
+    expect(sanitized.bpmIncreaseAmount).toBe(30);
+    expect(sanitized.bpmIncreaseInterval).toBe(2);
+    expect(sanitized.maxStreak).toBe(20);
+    expect(sanitized.deathThreshold).toBe(19);
+    expect(sanitized.startingStreak).toBe(20);
+    expect(sanitized.greenHitGain).toBe(0);
+    expect(sanitized.redHitPenalty).toBe(50);
+
+    const lowBpm = sanitizeGameTuning({ startingBpm: 10, maxBpm: 999 });
+    expect(lowBpm.startingBpm).toBe(MIN_BPM);
+    expect(lowBpm.maxBpm).toBe(MAX_BPM);
+  });
+});
+
+describe('StreakTracker', () => {
+  it('tracks gains, penalties, clamping, combo, and death threshold', () => {
+    const tracker = new StreakTracker({
+      startingStreak: 20,
+      maxStreak: 30,
+      deathThreshold: 5,
+      greenHitGain: 6,
+      redAvoidGain: 3,
+      missedGreenPenalty: 10,
+      redHitPenalty: 15,
+      offBeatPenalty: 8,
+    });
+
+    expect(tracker.getState()).toMatchObject({
+      value: 20,
+      max: 30,
+      deathThreshold: 5,
+      combo: 0,
+      bestCombo: 0,
+      isDead: false,
+    });
+
+    // Two green hits -> +6 (26), then +4 clamped at 30
+    const hit1 = tracker.recordGreenHit();
+    expect(hit1.delta).toBe(6);
+    expect(hit1.state).toMatchObject({
+      value: 26,
+      combo: 1,
+      bestCombo: 1,
+      peakValue: 26,
+    });
+
+    const hit2 = tracker.recordGreenHit();
+    expect(hit2.delta).toBe(4);
+    expect(hit2.state).toMatchObject({
+      value: 30,
+      combo: 2,
+      bestCombo: 2,
+      peakValue: 30,
+      normalized: 1,
+    });
+
+    // Red hit -> -15 (15), resets combo while preserving bestCombo
+    const redHit = tracker.recordRedHit();
+    expect(redHit.delta).toBe(-15);
+    expect(redHit.state).toMatchObject({
+      value: 15,
+      combo: 0,
+      bestCombo: 2,
+      isDead: false,
+    });
+
+    // Red avoid -> +3 (18)
+    const redAvoid = tracker.recordRedAvoid();
+    expect(redAvoid.delta).toBe(3);
+    expect(redAvoid.state.value).toBe(18);
+
+    // Off-beat -> -8 (10)
+    const offBeat = tracker.recordOffBeat();
+    expect(offBeat.delta).toBe(-8);
+    expect(offBeat.state).toMatchObject({ value: 10, isDead: false });
+
+    // Missed green -> -10 clamped at deathThreshold 5 -> dead!
+    const miss = tracker.recordMissedGreen();
+    expect(miss.delta).toBe(-5);
+    expect(miss.state).toMatchObject({
+      value: 5,
+      normalized: 0,
+      isDead: true,
+    });
+
+    // Reset restores clean starting state
+    tracker.reset();
+    expect(tracker.getState()).toMatchObject({
+      value: 20,
+      combo: 0,
+      bestCombo: 0,
+      peakValue: 20,
+      isDead: false,
+    });
+  });
+});
+
+describe('RhythmGameEngine progressive BPM ramp-up', () => {
+  it('ramps up BPM every N beats up to maxBpm while preserving beat phase continuity', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9, // always red so no missed-green death during idle survival
+      tuning: {
+        autoSpeedUpEnabled: true,
+        startingBpm: 120, // 0.5s per beat
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 4,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 135,
+      },
+    });
+
+    engine.start(0);
+    expect(engine.getBpm()).toBe(120);
+
+    // At t = 1.5s -> beat 3.0 (< 4 beats): no speed-up yet
+    const tickBefore = engine.update(1.5);
+    expect(tickBefore.bpmChanged).toBe(false);
+    expect(tickBefore.currentBpm).toBe(120);
+
+    // At t = 2.0s -> beat 4.0: first speed-up 120 -> 130 BPM
+    const beatBeforeChange = engine.clock.getBeatPosition(2.0);
+    const tick1 = engine.update(2.0);
+    expect(tick1.bpmChanged).toBe(true);
+    expect(tick1.previousBpm).toBe(120);
+    expect(tick1.currentBpm).toBe(130);
+    // Phase continuity at the exact instant of BPM change
+    expect(engine.clock.getBeatPosition(2.0)).toBeCloseTo(beatBeforeChange, 6);
+
+    // Next 4 beats at 130 BPM take 4 * (60 / 130) seconds -> beat 8.0
+    const timeAtBeat8 = 2.0 + 4 * (60 / 130);
+    const tick2 = engine.update(timeAtBeat8);
+    expect(tick2.bpmChanged).toBe(true);
+    expect(tick2.previousBpm).toBe(130);
+    expect(tick2.currentBpm).toBe(135); // capped at maxBpm
+
+    // Further beats stay capped at maxBpm
+    const timeAtBeat12 = timeAtBeat8 + 4 * (60 / 135);
+    const tick3 = engine.update(timeAtBeat12);
+    expect(tick3.bpmChanged).toBe(false);
+    expect(tick3.currentBpm).toBe(135);
+    expect(tick3.stats.peakBpm).toBe(135);
+  });
+
+  it('ramps up BPM every N seconds when bpmIncreaseUnit is seconds', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9, // always red
+      tuning: {
+        autoSpeedUpEnabled: true,
+        startingBpm: 80,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 5,
+        bpmIncreaseUnit: 'seconds',
+        maxBpm: 100,
+      },
+    });
+
+    engine.start(10.0);
+    expect(engine.update(14.9).bpmChanged).toBe(false);
+    expect(engine.getBpm()).toBe(80);
+
+    const step1 = engine.update(15.0);
+    expect(step1.bpmChanged).toBe(true);
+    expect(step1.currentBpm).toBe(90);
+
+    const step2 = engine.update(20.0);
+    expect(step2.bpmChanged).toBe(true);
+    expect(step2.currentBpm).toBe(100);
+
+    const step3 = engine.update(25.0);
+    expect(step3.bpmChanged).toBe(false);
+    expect(step3.currentBpm).toBe(100);
+  });
+
+  it('does not ramp BPM when autoSpeedUpEnabled is false', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9,
+      tuning: {
+        autoSpeedUpEnabled: false,
+        startingBpm: 90,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 2,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 180,
+      },
+    });
+
+    engine.start(0);
+    const tick = engine.update(10);
+    expect(tick.bpmChanged).toBe(false);
+    expect(engine.getBpm()).toBe(90);
+  });
+
+  it('resets BPM back to startingBpm when restarting a run', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9,
+      tuning: {
+        autoSpeedUpEnabled: true,
+        startingBpm: 85,
+        bpmIncreaseAmount: 15,
+        bpmIncreaseInterval: 4,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 160,
+      },
+    });
+
+    engine.start(0);
+    // Advance past beat 4 at 85 BPM (4 * 60/85 ≈ 2.824s)
+    engine.update(3.0);
+    expect(engine.getBpm()).toBe(100);
+
+    // Restarting resets BPM to startingBpm
+    engine.start(10.0);
+    expect(engine.getBpm()).toBe(85);
+    expect(engine.getRunStats(10.0).peakBpm).toBe(85);
+  });
+});
+
+describe('RhythmGameEngine streak, death, and restart', () => {
+  it('rewards green hits and avoided red beats at most once per red cycle', () => {
+    const engine = new RhythmGameEngine({
+      random: createSequenceRandom([0.1, 0.9]), // cycle 0 green, cycle 1 red
+      tuning: {
+        startingBpm: 120,
+        autoSpeedUpEnabled: false,
+        startingStreak: 50,
+        maxStreak: 100,
+        greenHitGain: 7,
+        redAvoidGain: 4,
+      },
+    });
+
+    engine.start(0);
+
+    // Cycle 0 (green) hit at beat 1 (t = 0.5s)
+    const hit = engine.judgePress(0.5);
+    expect(hit.outcome).toBe('hit');
+    expect(hit.streakDelta).toBe(7);
+    expect(hit.streak.value).toBe(57);
+    expect(hit.streak.combo).toBe(1);
+
+    // Cycle 1 (red) appears at beat 2 (t = 1.0s), lands at beat 3 (t = 1.5s)
+    engine.update(1.25);
+    // Still inside window at +100ms -> not yet awarded
+    expect(engine.update(1.6).avoidedRedBeat).toBeNull();
+
+    // Past +120ms window at t = 1.65s -> avoided red awarded once
+    const avoided = engine.update(1.65);
+    expect(avoided.avoidedRedBeat).toBe(3);
+    expect(avoided.avoidedRedDelta).toBe(4);
+    expect(avoided.streak.value).toBe(61);
+
+    // Subsequent frame does not double-award
+    const nextTick = engine.update(1.75);
+    expect(nextTick.avoidedRedBeat).toBeNull();
+    expect(nextTick.streak.value).toBe(61);
+  });
+
+  it('triggers death on missed green beat when streak hits deathThreshold and stops engine', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.1, // always green
+      tuning: {
+        startingBpm: 120,
+        autoSpeedUpEnabled: false,
+        startingStreak: 20,
+        maxStreak: 100,
+        deathThreshold: 0,
+        missedGreenPenalty: 10,
+      },
+    });
+
+    engine.start(0);
+    engine.update(0.25); // cycle 0 green
+    const miss1 = engine.update(0.65); // missed beat 1 -> 20 - 10 = 10
+    expect(miss1.missedGreenBeat).toBe(1);
+    expect(miss1.streak.value).toBe(10);
+    expect(miss1.justDied).toBe(false);
+    expect(engine.getStatus()).toBe('running');
+
+    engine.update(1.25); // cycle 1 green
+    const miss2 = engine.update(1.65); // missed beat 3 -> 10 - 10 = 0 -> dead!
+    expect(miss2.missedGreenBeat).toBe(3);
+    expect(miss2.streak.value).toBe(0);
+    expect(miss2.justDied).toBe(true);
+    expect(miss2.status).toBe('dead');
+    expect(miss2.stats.deathReason).toBe('missed-green');
+    expect(engine.isRunning()).toBe(false);
+  });
+
+  it('triggers death on red hit or off-beat press and cleanly resets on restart', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9, // always red
+      tuning: {
+        startingBpm: 120,
+        autoSpeedUpEnabled: true,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 2,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 150,
+        startingStreak: 15,
+        maxStreak: 100,
+        deathThreshold: 5,
+        redHitPenalty: 12,
+        offBeatPenalty: 10,
+      },
+    });
+
+    engine.start(0);
+    // Hit red at beat 1 (t = 0.5s): 15 - 12 -> clamped to deathThreshold 5 -> dead
+    const redResult = engine.judgePress(0.5);
+    expect(redResult.outcome).toBe('wrong-color');
+    expect(redResult.justDied).toBe(true);
+    expect(redResult.status).toBe('dead');
+    expect(engine.getRunStats().deathReason).toBe('wrong-color');
+    expect(engine.isRunning()).toBe(false);
+
+    // Restart cleanly resets status, streak, BPM, score, and deathReason
+    engine.start(5.0);
+    expect(engine.getStatus()).toBe('running');
+    expect(engine.isRunning()).toBe(true);
+    expect(engine.getBpm()).toBe(120);
+    expect(engine.getStreakState()).toMatchObject({
+      value: 15,
+      isDead: false,
+      combo: 0,
+    });
+    expect(engine.getRunStats(5.0).deathReason).toBeNull();
+
+    // Trigger death via off-beat press (too-early at beat 1: 5.5 - 0.2 = 5.3s)
+    // 15 - 10 = 5 <= deathThreshold 5 -> dead
+    const offBeatResult = engine.judgePress(5.3);
+    expect(offBeatResult.outcome).toBe('too-early');
+    expect(offBeatResult.justDied).toBe(true);
+    expect(offBeatResult.status).toBe('dead');
+    expect(engine.getRunStats().deathReason).toBe('off-beat');
+  });
+});

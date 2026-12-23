@@ -5,8 +5,14 @@ import {
   type CubeBrainOptions,
   type CubeBrainState,
 } from './cubeBrain';
+import { type StreakState, StreakTracker } from './streakTracker';
+import {
+  DEFAULT_GAME_TUNING,
+  type GameTuningConfig,
+  sanitizeGameTuning,
+} from './tuning';
 
-export type { ActiveBoxColor };
+export type { ActiveBoxColor, GameTuningConfig, StreakState };
 
 export const HIT_WINDOW_MS = 120;
 
@@ -14,8 +20,22 @@ const WINDOW_EPSILON_MS = 1e-6;
 
 export type BoxColor = 'neutral' | ActiveBoxColor;
 
+export type RunStatus = 'idle' | 'running' | 'dead';
+
+export type DeathReason = 'missed-green' | 'wrong-color' | 'off-beat' | 'tuned';
+
 export type HitOutcome =
   'hit' | 'wrong-color' | 'too-early' | 'too-late' | 'duplicate';
+
+export interface RunStats {
+  score: number;
+  survivalTimeSec: number;
+  beatsSurvived: number;
+  peakBpm: number;
+  bestCombo: number;
+  peakStreak: number;
+  deathReason: DeathReason | null;
+}
 
 export interface JudgmentResult {
   outcome: HitOutcome;
@@ -29,6 +49,37 @@ export interface JudgmentResult {
   score: number;
   /** Snapshot of the cube brain's learned probabilities after this judgment. */
   brain: CubeBrainState;
+  /** Signed change applied to the streak meter by this judgment. */
+  streakDelta: number;
+  /** Snapshot of the streak / health state after this judgment. */
+  streak: StreakState;
+  /** Current engine run status after this judgment. */
+  status: RunStatus;
+  /** True if this judgment caused the player to transition into the dead state. */
+  justDied: boolean;
+}
+
+export interface EngineTickResult {
+  /** True if progressive BPM ramp-up increased the BPM on this tick. */
+  bpmChanged: boolean;
+  /** BPM before this tick. */
+  previousBpm: number;
+  /** BPM after this tick. */
+  currentBpm: number;
+  /** Beat index of a green landing beat missed on this tick, or null. */
+  missedGreenBeat: number | null;
+  /** Beat index of a red landing beat successfully avoided on this tick, or null. */
+  avoidedRedBeat: number | null;
+  /** Signed streak delta from red avoid (if any). */
+  avoidedRedDelta: number;
+  /** Current streak / health state. */
+  streak: StreakState;
+  /** Current engine run status. */
+  status: RunStatus;
+  /** True if this tick caused the player to transition into the dead state. */
+  justDied: boolean;
+  /** Current (or final if dead) run statistics. */
+  stats: RunStats;
 }
 
 export interface VisualState {
@@ -55,12 +106,14 @@ interface CycleState {
   color: ActiveBoxColor;
   judged: boolean;
   missReported: boolean;
+  avoidReported: boolean;
 }
 
 export interface RhythmGameOptions {
   initialBpm?: number;
   random?: () => number;
   brainOptions?: Omit<CubeBrainOptions, 'random'>;
+  tuning?: Partial<GameTuningConfig>;
 }
 
 /**
@@ -81,26 +134,63 @@ export function findNearestLandingBeat(beatFloat: number): number {
 }
 
 /**
- * Pure game engine coordinating beat timing, jump/rest alternation,
- * reinforcement-driven green/red color selection, and ±120 ms Spacebar hit judgment.
+ * Pure game engine coordinating beat timing, progressive BPM ramp-up,
+ * jump/rest alternation, reinforcement-driven green/red color selection,
+ * ±120 ms Spacebar hit judgment, and streak/health death state.
  */
 export class RhythmGameEngine {
   readonly clock: BeatClock;
   private readonly brain: CubeBrain;
+  private readonly streakTracker: StreakTracker;
+  private tuning: GameTuningConfig;
+  private status: RunStatus = 'idle';
   private currentCycle: CycleState | null = null;
   private previousCycle: CycleState | null = null;
   private score = 0;
+  private runStartTimeSec = 0;
+  private lastSpeedUpStep = 0;
+  private peakBpm: number;
+  private deathReason: DeathReason | null = null;
+  private finalStats: RunStats | null = null;
 
   constructor(options: RhythmGameOptions = {}) {
-    this.clock = new BeatClock(options.initialBpm ?? DEFAULT_BPM);
+    const initialTuning: Partial<GameTuningConfig> = {
+      ...options.tuning,
+    };
+    if (
+      options.initialBpm !== undefined &&
+      initialTuning.startingBpm === undefined
+    ) {
+      initialTuning.startingBpm = options.initialBpm;
+    }
+
+    this.tuning = sanitizeGameTuning(initialTuning, {
+      ...DEFAULT_GAME_TUNING,
+      startingBpm: options.initialBpm ?? DEFAULT_BPM,
+    });
+    this.clock = new BeatClock(this.tuning.startingBpm);
+    this.peakBpm = this.clock.getBpm();
     this.brain = new CubeBrain({
       ...options.brainOptions,
       random: options.random,
     });
+    this.streakTracker = new StreakTracker(this.tuning);
   }
 
   getScore(): number {
     return this.score;
+  }
+
+  getStatus(): RunStatus {
+    return this.status;
+  }
+
+  getTuning(): GameTuningConfig {
+    return { ...this.tuning };
+  }
+
+  getStreakState(): StreakState {
+    return this.streakTracker.getState();
   }
 
   getBrainState(): CubeBrainState {
@@ -116,7 +206,76 @@ export class RhythmGameEngine {
   }
 
   isRunning(): boolean {
-    return this.clock.isRunning();
+    return this.status === 'running' && this.clock.isRunning();
+  }
+
+  getRunStats(timeSec?: number): RunStats {
+    if (this.finalStats) {
+      return { ...this.finalStats };
+    }
+    const streak = this.streakTracker.getState();
+    const survivalTimeSec =
+      this.status === 'running' && timeSec !== undefined
+        ? Math.max(0, timeSec - this.runStartTimeSec)
+        : 0;
+    const beatsSurvived =
+      this.status === 'running' && timeSec !== undefined
+        ? Math.max(0, Math.floor(this.clock.getBeatPosition(timeSec)))
+        : 0;
+    return {
+      score: this.score,
+      survivalTimeSec,
+      beatsSurvived,
+      peakBpm: this.peakBpm,
+      bestCombo: streak.bestCombo,
+      peakStreak: streak.peakValue,
+      deathReason: this.deathReason,
+    };
+  }
+
+  /**
+   * Updates tuning parameters live or between runs.
+   * When idle, updates the clock BPM to match `startingBpm` and resets the
+   * preview streak meter to `startingStreak`. When running, updates interval
+   * tracking without triggering an unexpected jump and clamps live BPM to `maxBpm`.
+   */
+  updateTuning(
+    partial: Partial<GameTuningConfig>,
+    atTimeSec?: number,
+  ): GameTuningConfig {
+    const previous = this.tuning;
+    this.tuning = sanitizeGameTuning(partial, this.tuning);
+
+    if (this.status === 'idle') {
+      this.clock.setBpm(this.tuning.startingBpm, atTimeSec ?? 0);
+      this.peakBpm = this.clock.getBpm();
+      this.streakTracker.reset(this.tuning);
+    } else if (this.status === 'dead') {
+      this.streakTracker.updateConfig(this.tuning);
+    } else {
+      const streakState = this.streakTracker.updateConfig(this.tuning);
+      if (atTimeSec !== undefined) {
+        if (this.clock.getBpm() > this.tuning.maxBpm) {
+          this.clock.setBpm(this.tuning.maxBpm, atTimeSec);
+        }
+        if (
+          previous.bpmIncreaseInterval !== this.tuning.bpmIncreaseInterval ||
+          previous.bpmIncreaseUnit !== this.tuning.bpmIncreaseUnit ||
+          (!previous.autoSpeedUpEnabled && this.tuning.autoSpeedUpEnabled)
+        ) {
+          this.lastSpeedUpStep = this.computeSpeedUpStep(atTimeSec);
+        }
+        if (streakState.isDead) {
+          this.triggerDeath('tuned', atTimeSec);
+        }
+      }
+    }
+
+    return this.getTuning();
+  }
+
+  resetTuning(atTimeSec?: number): GameTuningConfig {
+    return this.updateTuning(DEFAULT_GAME_TUNING, atTimeSec);
   }
 
   start(startTimeSec: number): void {
@@ -124,22 +283,136 @@ export class RhythmGameEngine {
     this.currentCycle = null;
     this.previousCycle = null;
     this.brain.reset();
+    this.streakTracker.reset(this.tuning);
+    this.status = 'running';
+    this.runStartTimeSec = startTimeSec;
+    this.lastSpeedUpStep = 0;
+    this.deathReason = null;
+    this.finalStats = null;
+
+    this.clock.stop();
+    this.clock.setBpm(this.tuning.startingBpm, startTimeSec);
     this.clock.start(startTimeSec);
+    this.peakBpm = this.clock.getBpm();
   }
 
   stop(): void {
     this.clock.stop();
+    this.status = 'idle';
   }
 
   setBpm(newBpm: number, atTimeSec: number): number {
-    return this.clock.setBpm(newBpm, atTimeSec);
+    const applied = this.clock.setBpm(newBpm, atTimeSec);
+    if (this.status === 'running') {
+      this.peakBpm = Math.max(this.peakBpm, applied);
+      this.lastSpeedUpStep = this.computeSpeedUpStep(atTimeSec);
+    } else if (this.status === 'idle') {
+      this.tuning = sanitizeGameTuning({ startingBpm: applied }, this.tuning);
+      this.peakBpm = applied;
+    }
+    return applied;
+  }
+
+  /**
+   * Advances time-driven mechanics for the active run:
+   * - Missed green beat detection (applies streak & brain penalties, may trigger death)
+   * - Avoided red beat detection (applies red-avoid streak gain)
+   * - Progressive BPM speed-up (phase-continuous via BeatClock.setBpm)
+   */
+  update(timeSec: number): EngineTickResult {
+    const previousBpm = this.clock.getBpm();
+
+    if (!this.isRunning()) {
+      return {
+        bpmChanged: false,
+        previousBpm,
+        currentBpm: previousBpm,
+        missedGreenBeat: null,
+        avoidedRedBeat: null,
+        avoidedRedDelta: 0,
+        streak: this.streakTracker.getState(),
+        status: this.status,
+        justDied: false,
+        stats: this.getRunStats(timeSec),
+      };
+    }
+
+    const beatFloat = this.clock.getBeatPosition(timeSec);
+    if (beatFloat < 0) {
+      return {
+        bpmChanged: false,
+        previousBpm,
+        currentBpm: previousBpm,
+        missedGreenBeat: null,
+        avoidedRedBeat: null,
+        avoidedRedDelta: 0,
+        streak: this.streakTracker.getState(),
+        status: this.status,
+        justDied: false,
+        stats: this.getRunStats(timeSec),
+      };
+    }
+
+    // Ensure the current cycle exists even when update() is called without getVisualState()
+    const currentCycleIndex = Math.floor(Math.floor(beatFloat) / 2);
+    this.getOrCreateCycle(currentCycleIndex);
+
+    const missedGreenBeat = this.consumeMissedGreenBeat(timeSec);
+    if (this.status === 'dead') {
+      return {
+        bpmChanged: false,
+        previousBpm,
+        currentBpm: this.clock.getBpm(),
+        missedGreenBeat,
+        avoidedRedBeat: null,
+        avoidedRedDelta: 0,
+        streak: this.streakTracker.getState(),
+        status: this.status,
+        justDied: true,
+        stats: this.getRunStats(timeSec),
+      };
+    }
+
+    const avoidedRed = this.consumeAvoidedRedBeat(timeSec);
+
+    let bpmChanged = false;
+    if (this.tuning.autoSpeedUpEnabled) {
+      const currentStep = this.computeSpeedUpStep(timeSec);
+      if (currentStep > this.lastSpeedUpStep) {
+        const stepsGained = currentStep - this.lastSpeedUpStep;
+        this.lastSpeedUpStep = currentStep;
+        const currentBpm = this.clock.getBpm();
+        const targetBpm = Math.min(
+          this.tuning.maxBpm,
+          currentBpm + stepsGained * this.tuning.bpmIncreaseAmount,
+        );
+        if (targetBpm > currentBpm) {
+          const applied = this.clock.setBpm(targetBpm, timeSec);
+          this.peakBpm = Math.max(this.peakBpm, applied);
+          bpmChanged = applied !== currentBpm;
+        }
+      }
+    }
+
+    return {
+      bpmChanged,
+      previousBpm,
+      currentBpm: this.clock.getBpm(),
+      missedGreenBeat,
+      avoidedRedBeat: avoidedRed?.beat ?? null,
+      avoidedRedDelta: avoidedRed?.delta ?? 0,
+      streak: this.streakTracker.getState(),
+      status: this.status,
+      justDied: false,
+      stats: this.getRunStats(timeSec),
+    };
   }
 
   /**
    * Computes the current visual state at `timeSec` for rendering.
    */
   getVisualState(timeSec: number): VisualState {
-    if (!this.clock.isRunning()) {
+    if (!this.isRunning()) {
       return IDLE_VISUAL_STATE;
     }
 
@@ -180,6 +453,9 @@ export class RhythmGameEngine {
     const cycle = this.getOrCreateCycle(cycleIndex);
 
     let outcome: HitOutcome;
+    let streakDelta = 0;
+    let justDied = false;
+
     if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
@@ -188,11 +464,24 @@ export class RhythmGameEngine {
       if (cycle.color === 'green') {
         this.score += 1;
         outcome = 'hit';
+        streakDelta = this.streakTracker.recordGreenHit().delta;
       } else {
         outcome = 'wrong-color';
+        const res = this.streakTracker.recordRedHit();
+        streakDelta = res.delta;
+        if (res.state.isDead) {
+          this.triggerDeath('wrong-color', pressTimeSec);
+          justDied = true;
+        }
       }
     } else {
       outcome = offsetMs < 0 ? 'too-early' : 'too-late';
+      const res = this.streakTracker.recordOffBeat();
+      streakDelta = res.delta;
+      if (res.state.isDead) {
+        this.triggerDeath('off-beat', pressTimeSec);
+        justDied = true;
+      }
     }
 
     return {
@@ -202,16 +491,20 @@ export class RhythmGameEngine {
       boxColor: cycle.color,
       score: this.score,
       brain: this.brain.getState(),
+      streakDelta,
+      streak: this.streakTracker.getState(),
+      status: this.status,
+      justDied,
     };
   }
 
   /**
    * Checks whether a green landing beat has passed its +120 ms window without
    * being judged. Applies a small downward nudge to green probability and
-   * returns the missed beat index at most once per beat.
+   * streak penalty, returning the missed beat index at most once per beat.
    */
   consumeMissedGreenBeat(timeSec: number): number | null {
-    if (!this.clock.isRunning()) {
+    if (!this.isRunning()) {
       return null;
     }
 
@@ -233,10 +526,65 @@ export class RhythmGameEngine {
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.missReported = true;
       this.brain.penalizeMissedGreen();
+      const res = this.streakTracker.recordMissedGreen();
+      if (res.state.isDead) {
+        this.triggerDeath('missed-green', timeSec);
+      }
       return latestOddBeat;
     }
 
     return null;
+  }
+
+  /**
+   * Checks whether a red landing beat has passed its +120 ms window without
+   * being pressed. Applies `redAvoidGain` at most once per red beat.
+   */
+  private consumeAvoidedRedBeat(
+    timeSec: number,
+  ): { beat: number; delta: number } | null {
+    if (!this.isRunning()) {
+      return null;
+    }
+
+    const beatFloat = this.clock.getBeatPosition(timeSec);
+    const cycleIndex = Math.floor((beatFloat - 1) / 2);
+    const latestOddBeat = cycleIndex * 2 + 1;
+    const cycle = this.findCycle(cycleIndex);
+    if (
+      !cycle ||
+      cycle.judged ||
+      cycle.avoidReported ||
+      cycle.color !== 'red'
+    ) {
+      return null;
+    }
+
+    const targetTimeSec = this.clock.getTimeForBeat(latestOddBeat);
+    const elapsedMs = (timeSec - targetTimeSec) * 1000;
+    if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
+      cycle.avoidReported = true;
+      const res = this.streakTracker.recordRedAvoid();
+      return { beat: latestOddBeat, delta: res.delta };
+    }
+
+    return null;
+  }
+
+  private computeSpeedUpStep(timeSec: number): number {
+    if (this.tuning.bpmIncreaseUnit === 'seconds') {
+      const elapsedSec = Math.max(0, timeSec - this.runStartTimeSec);
+      return Math.floor(elapsedSec / this.tuning.bpmIncreaseInterval);
+    }
+    const beatFloat = Math.max(0, this.clock.getBeatPosition(timeSec));
+    return Math.floor(beatFloat / this.tuning.bpmIncreaseInterval);
+  }
+
+  private triggerDeath(reason: DeathReason, timeSec: number): void {
+    this.deathReason = reason;
+    this.finalStats = this.getRunStats(timeSec);
+    this.status = 'dead';
+    this.clock.stop();
   }
 
   private findCycle(cycleIndex: number): CycleState | null {
@@ -259,6 +607,7 @@ export class RhythmGameEngine {
       color: this.brain.chooseColor(),
       judged: false,
       missReported: false,
+      avoidReported: false,
     };
     this.previousCycle = this.currentCycle;
     this.currentCycle = next;

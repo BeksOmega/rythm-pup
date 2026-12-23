@@ -1,0 +1,211 @@
+import { clampBpm, DEFAULT_BPM, MAX_BPM, MIN_BPM } from './beatClock';
+
+export type BpmRampIntervalUnit = 'beats' | 'seconds';
+
+export interface BpmRampConfig {
+  /** Whether BPM automatically ramps up over time during a run. */
+  autoSpeedUpEnabled: boolean;
+  /** Starting BPM when a run begins or restarts. */
+  startingBpm: number;
+  /** BPM added on each speed-up step. */
+  bpmIncreaseAmount: number;
+  /** Number of beats or seconds between speed-up steps. */
+  bpmIncreaseInterval: number;
+  /** Whether `bpmIncreaseInterval` is measured in beats or seconds. */
+  bpmIncreaseUnit: BpmRampIntervalUnit;
+  /** Maximum BPM cap that auto speed-up will not exceed. */
+  maxBpm: number;
+}
+
+export interface StreakConfig {
+  /** Initial streak / health meter value at the start of a run. */
+  startingStreak: number;
+  /** Maximum streak / health meter value. */
+  maxStreak: number;
+  /** Streak / health value at or below which the player dies. */
+  deathThreshold: number;
+  /** Streak gained on an on-beat green hit. */
+  greenHitGain: number;
+  /** Streak gained when successfully avoiding a red beat without pressing. */
+  redAvoidGain: number;
+  /** Streak lost when missing a green landing beat. */
+  missedGreenPenalty: number;
+  /** Streak lost when pressing on a red landing beat. */
+  redHitPenalty: number;
+  /** Streak lost when pressing too early or too late (off-beat). */
+  offBeatPenalty: number;
+}
+
+export type GameTuningConfig = BpmRampConfig & StreakConfig;
+
+export const MIN_BPM_INCREASE_AMOUNT = 1;
+export const MAX_BPM_INCREASE_AMOUNT = 30;
+export const MIN_BPM_INCREASE_INTERVAL = 2;
+export const MAX_BPM_INCREASE_INTERVAL = 64;
+
+export const MIN_MAX_STREAK = 10;
+export const MAX_MAX_STREAK = 200;
+export const MIN_STREAK_DELTA = 0;
+export const MAX_STREAK_DELTA = 50;
+
+export const DEFAULT_GAME_TUNING: Readonly<GameTuningConfig> = Object.freeze({
+  autoSpeedUpEnabled: true,
+  startingBpm: DEFAULT_BPM,
+  bpmIncreaseAmount: 5,
+  bpmIncreaseInterval: 8,
+  bpmIncreaseUnit: 'beats',
+  maxBpm: 160,
+  startingStreak: 50,
+  maxStreak: 100,
+  deathThreshold: 0,
+  greenHitGain: 6,
+  redAvoidGain: 2,
+  missedGreenPenalty: 12,
+  redHitPenalty: 18,
+  offBeatPenalty: 8,
+});
+
+function clampFinite(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, value));
+}
+
+function clampInt(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  return Math.round(clampFinite(value, fallback, min, max));
+}
+
+/**
+ * Merges partial tuning overrides with `base` (defaulting to `DEFAULT_GAME_TUNING`)
+ * and enforces all bounds and cross-field invariants.
+ */
+export function sanitizeGameTuning(
+  partial: Partial<GameTuningConfig> = {},
+  base: GameTuningConfig = DEFAULT_GAME_TUNING,
+): GameTuningConfig {
+  const autoSpeedUpEnabled =
+    typeof partial.autoSpeedUpEnabled === 'boolean'
+      ? partial.autoSpeedUpEnabled
+      : base.autoSpeedUpEnabled;
+
+  const startingBpm = Math.round(
+    clampBpm(
+      partial.startingBpm !== undefined && Number.isFinite(partial.startingBpm)
+        ? partial.startingBpm
+        : base.startingBpm,
+    ),
+  );
+
+  const requestedMaxBpm = Math.round(
+    clampBpm(
+      partial.maxBpm !== undefined && Number.isFinite(partial.maxBpm)
+        ? partial.maxBpm
+        : base.maxBpm,
+    ),
+  );
+  const maxBpm = Math.min(MAX_BPM, Math.max(startingBpm, requestedMaxBpm));
+  const finalStartingBpm = Math.max(MIN_BPM, Math.min(startingBpm, maxBpm));
+
+  const bpmIncreaseAmount = clampInt(
+    partial.bpmIncreaseAmount,
+    base.bpmIncreaseAmount,
+    MIN_BPM_INCREASE_AMOUNT,
+    MAX_BPM_INCREASE_AMOUNT,
+  );
+
+  const bpmIncreaseInterval = clampInt(
+    partial.bpmIncreaseInterval,
+    base.bpmIncreaseInterval,
+    MIN_BPM_INCREASE_INTERVAL,
+    MAX_BPM_INCREASE_INTERVAL,
+  );
+
+  const bpmIncreaseUnit: BpmRampIntervalUnit =
+    partial.bpmIncreaseUnit === 'beats' || partial.bpmIncreaseUnit === 'seconds'
+      ? partial.bpmIncreaseUnit
+      : base.bpmIncreaseUnit;
+
+  const maxStreak = clampInt(
+    partial.maxStreak,
+    base.maxStreak,
+    MIN_MAX_STREAK,
+    MAX_MAX_STREAK,
+  );
+
+  const deathThreshold = clampInt(
+    partial.deathThreshold,
+    base.deathThreshold,
+    0,
+    maxStreak - 1,
+  );
+
+  const startingStreak = clampInt(
+    partial.startingStreak,
+    base.startingStreak,
+    deathThreshold + 1,
+    maxStreak,
+  );
+
+  const greenHitGain = clampInt(
+    partial.greenHitGain,
+    base.greenHitGain,
+    MIN_STREAK_DELTA,
+    MAX_STREAK_DELTA,
+  );
+
+  const redAvoidGain = clampInt(
+    partial.redAvoidGain,
+    base.redAvoidGain,
+    MIN_STREAK_DELTA,
+    MAX_STREAK_DELTA,
+  );
+
+  const missedGreenPenalty = clampInt(
+    partial.missedGreenPenalty,
+    base.missedGreenPenalty,
+    MIN_STREAK_DELTA,
+    MAX_STREAK_DELTA,
+  );
+
+  const redHitPenalty = clampInt(
+    partial.redHitPenalty,
+    base.redHitPenalty,
+    MIN_STREAK_DELTA,
+    MAX_STREAK_DELTA,
+  );
+
+  const offBeatPenalty = clampInt(
+    partial.offBeatPenalty,
+    base.offBeatPenalty,
+    MIN_STREAK_DELTA,
+    MAX_STREAK_DELTA,
+  );
+
+  return {
+    autoSpeedUpEnabled,
+    startingBpm: finalStartingBpm,
+    bpmIncreaseAmount,
+    bpmIncreaseInterval,
+    bpmIncreaseUnit,
+    maxBpm,
+    startingStreak,
+    maxStreak,
+    deathThreshold,
+    greenHitGain,
+    redAvoidGain,
+    missedGreenPenalty,
+    redHitPenalty,
+    offBeatPenalty,
+  };
+}
