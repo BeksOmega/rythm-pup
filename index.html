@@ -90,6 +90,16 @@
           </label>
 
           <button
+            id="telemetry-toggle-btn"
+            type="button"
+            class="btn-secondary btn-tuner"
+            aria-expanded="false"
+            aria-controls="telemetry-panel"
+          >
+            Telemetry
+          </button>
+
+          <button
             id="tuner-toggle-btn"
             type="button"
             class="btn-secondary btn-tuner"
@@ -107,6 +117,200 @@
         </p>
       </footer>
     </div>
+
+    <aside
+      id="telemetry-panel"
+      class="telemetry-panel"
+      aria-label="Run Telemetry"
+      aria-hidden="true"
+    >
+      <div class="tuner-header">
+        <div class="tuner-title-group">
+          <h2 class="tuner-title">Run Telemetry</h2>
+          <span class="tuner-subtitle">Live accuracy, timing &amp; history</span>
+        </div>
+        <div class="tuner-header-actions">
+          <button
+            id="telemetry-copy-json-btn"
+            type="button"
+            class="btn-secondary btn-compact"
+          >
+            Copy JSON
+          </button>
+          <button
+            id="telemetry-close-btn"
+            type="button"
+            class="btn-icon"
+            aria-label="Close telemetry panel"
+          >
+            &times;
+          </button>
+        </div>
+      </div>
+
+      <div class="telemetry-body">
+        <div class="telemetry-kpi-grid" aria-live="polite">
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Green Hit %</span>
+            <span id="tel-kpi-green" class="telemetry-kpi-value tel-green">&mdash;</span>
+            <span id="tel-kpi-green-sub" class="telemetry-kpi-sub">0/0 green</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Red Avoid %</span>
+            <span id="tel-kpi-red" class="telemetry-kpi-value tel-red">&mdash;</span>
+            <span id="tel-kpi-red-sub" class="telemetry-kpi-sub">0/0 red</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Mean Offset</span>
+            <span id="tel-kpi-offset" class="telemetry-kpi-value">&mdash;</span>
+            <span id="tel-kpi-offset-sub" class="telemetry-kpi-sub">No hits yet</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Net &Delta; / 10b</span>
+            <span id="tel-kpi-net-delta" class="telemetry-kpi-value">&mdash;</span>
+            <span id="tel-kpi-net-delta-sub" class="telemetry-kpi-sub">Off-beat &mdash;</span>
+          </div>
+        </div>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Action &amp; Mistake Breakdown</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Green Beats</span>
+              <span id="tel-green-detail" class="tel-row-value tel-green">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Red Beats</span>
+              <span id="tel-red-detail" class="tel-row-value tel-red">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Off-Beat Presses</span>
+              <span id="tel-offbeat-detail" class="tel-row-value tel-amber">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Net Streak &Delta;</span>
+              <span id="tel-net-delta-detail" class="tel-row-value">&mdash;</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Timing Accuracy (ms)</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Mean Offset</span>
+              <span id="tel-mean-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Spread (Std Dev)</span>
+              <span id="tel-stddev-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">P90 |Offset|</span>
+              <span id="tel-p90-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Last Hit Offset</span>
+              <span id="tel-last-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Judged Samples</span>
+              <span id="tel-timing-samples" class="tel-row-value">0</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">BPM-Bucketed Performance</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-pill-row">
+              <div class="tel-callout-pill">
+                <span class="tel-callout-label">1st Miss BPM</span>
+                <span id="tel-bpm-first-miss" class="tel-callout-value">&mdash;</span>
+              </div>
+              <div class="tel-callout-pill">
+                <span class="tel-callout-label">Death BPM</span>
+                <span id="tel-bpm-death" class="tel-callout-value">&mdash;</span>
+              </div>
+            </div>
+            <table class="tel-table">
+              <thead>
+                <tr>
+                  <th>BPM</th>
+                  <th class="tel-num">Beats</th>
+                  <th class="tel-num">Green</th>
+                  <th class="tel-num">Red</th>
+                </tr>
+              </thead>
+              <tbody id="tel-bpm-bands-body"></tbody>
+            </table>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Streak &amp; Recovery</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Danger Zone (&le;25%)</span>
+              <span id="tel-danger-pct" class="tel-row-value tel-red">0% (0.0s)</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Danger Drops</span>
+              <span id="tel-danger-drops" class="tel-row-value">0</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Recoveries (&gt;50%)</span>
+              <span id="tel-recoveries" class="tel-row-value tel-green">0</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Death Cause</span>
+              <span id="tel-death-cause" class="tel-row-value">&mdash;</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Cube Brain Context</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-brain-block">
+              <div class="tel-row">
+                <span class="tel-row-label">Brain Prob</span>
+                <span id="tel-brain-prob-text" class="tel-row-value">G 50% / R 50%</span>
+              </div>
+              <div class="tel-split-bar">
+                <div id="tel-brain-prob-bar" class="tel-split-bar-green" style="width: 50%"></div>
+              </div>
+            </div>
+            <div class="tel-brain-block">
+              <div class="tel-row">
+                <span class="tel-row-label">Actual Spawned</span>
+                <span id="tel-brain-spawn-text" class="tel-row-value">No boxes spawned yet</span>
+              </div>
+              <div class="tel-split-bar">
+                <div id="tel-brain-spawn-bar" class="tel-split-bar-green" style="width: 50%"></div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Run History</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-history-toolbar">
+              <span id="tel-history-count" class="tel-history-count">0 saved</span>
+              <button
+                id="telemetry-clear-history-btn"
+                type="button"
+                class="btn-secondary btn-compact"
+              >
+                Clear
+              </button>
+            </div>
+            <div id="tel-history-list" class="tel-history-list"></div>
+          </div>
+        </details>
+      </div>
+    </aside>
 
     <aside
       id="tuner-panel"
@@ -515,8 +719,11 @@
           <button id="restart-btn" type="button" class="btn-primary">
             Play Again
           </button>
+          <button id="gameover-telemetry-btn" type="button" class="btn-secondary">
+            Telemetry
+          </button>
           <button id="gameover-tuner-btn" type="button" class="btn-secondary">
-            Open Tuners
+            Tuners
           </button>
         </div>
 

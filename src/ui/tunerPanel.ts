@@ -4,6 +4,7 @@ export interface TunerPanelCallbacks {
   getTuning: () => GameTuningConfig;
   onUpdate: (partial: Partial<GameTuningConfig>) => GameTuningConfig;
   onReset: () => GameTuningConfig;
+  onOpen?: () => void;
 }
 
 export interface TunerPanelController {
@@ -162,6 +163,9 @@ export function initTunerPanel(
     panel.setAttribute('aria-hidden', String(!openState));
     toggleBtn.setAttribute('aria-expanded', String(openState));
     toggleBtn.classList.toggle('is-active', openState);
+    if (openState) {
+      callbacks.onOpen?.();
+    }
   };
 
   const syncFromTuning = (tuning: GameTuningConfig): void => {

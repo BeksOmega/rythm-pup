@@ -7,12 +7,28 @@ import {
 } from './cubeBrain';
 import { type StreakState, StreakTracker } from './streakTracker';
 import {
+  buildTelemetryExportPayload,
+  type CompletedRunRecord,
+  RunHistoryStore,
+  RunTelemetryTracker,
+  type StorageLike,
+  type TelemetryExportPayload,
+  type TelemetrySnapshot,
+} from './telemetry';
+import {
   DEFAULT_GAME_TUNING,
   type GameTuningConfig,
   sanitizeGameTuning,
 } from './tuning';
 
-export type { ActiveBoxColor, GameTuningConfig, StreakState };
+export type {
+  ActiveBoxColor,
+  CompletedRunRecord,
+  GameTuningConfig,
+  StreakState,
+  TelemetryExportPayload,
+  TelemetrySnapshot,
+};
 
 export const HIT_WINDOW_MS = 120;
 
@@ -114,6 +130,8 @@ export interface RhythmGameOptions {
   random?: () => number;
   brainOptions?: Omit<CubeBrainOptions, 'random'>;
   tuning?: Partial<GameTuningConfig>;
+  historyStorage?: StorageLike | null;
+  maxRunHistory?: number;
 }
 
 /**
@@ -142,6 +160,8 @@ export class RhythmGameEngine {
   readonly clock: BeatClock;
   private readonly brain: CubeBrain;
   private readonly streakTracker: StreakTracker;
+  private readonly telemetry = new RunTelemetryTracker();
+  private readonly runHistory: RunHistoryStore;
   private tuning: GameTuningConfig;
   private status: RunStatus = 'idle';
   private currentCycle: CycleState | null = null;
@@ -175,6 +195,10 @@ export class RhythmGameEngine {
       random: options.random,
     });
     this.streakTracker = new StreakTracker(this.tuning);
+    this.runHistory = new RunHistoryStore({
+      storage: options.historyStorage,
+      maxEntries: options.maxRunHistory,
+    });
   }
 
   getScore(): number {
@@ -195,6 +219,26 @@ export class RhythmGameEngine {
 
   getBrainState(): CubeBrainState {
     return this.brain.getState();
+  }
+
+  getTelemetry(): TelemetrySnapshot {
+    return this.telemetry.getSnapshot(this.brain.getState());
+  }
+
+  getRunHistory(): CompletedRunRecord[] {
+    return this.runHistory.getAll();
+  }
+
+  clearRunHistory(): void {
+    this.runHistory.clear();
+  }
+
+  getTelemetryExportPayload(): TelemetryExportPayload {
+    return buildTelemetryExportPayload({
+      currentRun: this.getTelemetry(),
+      activeTuning: this.getTuning(),
+      runHistory: this.getRunHistory(),
+    });
   }
 
   resetBrain(): void {
@@ -265,6 +309,11 @@ export class RhythmGameEngine {
         ) {
           this.lastSpeedUpStep = this.computeSpeedUpStep(atTimeSec);
         }
+        this.telemetry.recordTimeSample(
+          atTimeSec,
+          Math.max(0, this.clock.getBeatPosition(atTimeSec)),
+          streakState.normalized,
+        );
         if (streakState.isDead) {
           this.triggerDeath('tuned', atTimeSec);
         }
@@ -284,6 +333,10 @@ export class RhythmGameEngine {
     this.previousCycle = null;
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
+    this.telemetry.reset(
+      startTimeSec,
+      this.streakTracker.getState().normalized,
+    );
     this.status = 'running';
     this.runStartTimeSec = startTimeSec;
     this.lastSpeedUpStep = 0;
@@ -356,6 +409,11 @@ export class RhythmGameEngine {
     // Ensure the current cycle exists even when update() is called without getVisualState()
     const currentCycleIndex = Math.floor(Math.floor(beatFloat) / 2);
     this.getOrCreateCycle(currentCycleIndex);
+    this.telemetry.recordTimeSample(
+      timeSec,
+      beatFloat,
+      this.streakTracker.getState().normalized,
+    );
 
     const missedGreenBeat = this.consumeMissedGreenBeat(timeSec);
     if (this.status === 'dead') {
@@ -451,10 +509,12 @@ export class RhythmGameEngine {
     const cycleIndex = (targetBeat - 1) / 2;
 
     const cycle = this.getOrCreateCycle(cycleIndex);
+    const currentBpm = this.clock.getBpm();
 
     let outcome: HitOutcome;
     let streakDelta = 0;
     let justDied = false;
+    let pendingDeathReason: DeathReason | null = null;
 
     if (cycle.judged) {
       outcome = 'duplicate';
@@ -470,7 +530,7 @@ export class RhythmGameEngine {
         const res = this.streakTracker.recordRedHit();
         streakDelta = res.delta;
         if (res.state.isDead) {
-          this.triggerDeath('wrong-color', pressTimeSec);
+          pendingDeathReason = 'wrong-color';
           justDied = true;
         }
       }
@@ -479,9 +539,24 @@ export class RhythmGameEngine {
       const res = this.streakTracker.recordOffBeat();
       streakDelta = res.delta;
       if (res.state.isDead) {
-        this.triggerDeath('off-beat', pressTimeSec);
+        pendingDeathReason = 'off-beat';
         justDied = true;
       }
+    }
+
+    const streakState = this.streakTracker.getState();
+    this.telemetry.recordPress({
+      outcome,
+      offsetMs,
+      bpm: currentBpm,
+      streakDelta,
+      streakNormalized: streakState.normalized,
+      timeSec: pressTimeSec,
+      beatsElapsed: Math.max(0, beatFloat),
+    });
+
+    if (pendingDeathReason !== null) {
+      this.triggerDeath(pendingDeathReason, pressTimeSec);
     }
 
     return {
@@ -492,7 +567,7 @@ export class RhythmGameEngine {
       score: this.score,
       brain: this.brain.getState(),
       streakDelta,
-      streak: this.streakTracker.getState(),
+      streak: streakState,
       status: this.status,
       justDied,
     };
@@ -527,6 +602,13 @@ export class RhythmGameEngine {
       cycle.missReported = true;
       this.brain.penalizeMissedGreen();
       const res = this.streakTracker.recordMissedGreen();
+      this.telemetry.recordMissedGreen({
+        bpm: this.clock.getBpm(),
+        streakDelta: res.delta,
+        streakNormalized: res.state.normalized,
+        timeSec,
+        beatsElapsed: Math.max(0, beatFloat),
+      });
       if (res.state.isDead) {
         this.triggerDeath('missed-green', timeSec);
       }
@@ -565,6 +647,13 @@ export class RhythmGameEngine {
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.avoidReported = true;
       const res = this.streakTracker.recordRedAvoid();
+      this.telemetry.recordAvoidedRed({
+        bpm: this.clock.getBpm(),
+        streakDelta: res.delta,
+        streakNormalized: res.state.normalized,
+        timeSec,
+        beatsElapsed: Math.max(0, beatFloat),
+      });
       return { beat: latestOddBeat, delta: res.delta };
     }
 
@@ -581,8 +670,21 @@ export class RhythmGameEngine {
   }
 
   private triggerDeath(reason: DeathReason, timeSec: number): void {
+    const beatsElapsed = Math.max(0, this.clock.getBeatPosition(timeSec));
+    this.telemetry.recordDeath({
+      reason,
+      bpm: this.clock.getBpm(),
+      timeSec,
+      beatsElapsed,
+      streakNormalized: this.streakTracker.getState().normalized,
+    });
     this.deathReason = reason;
     this.finalStats = this.getRunStats(timeSec);
+    this.runHistory.recordRun({
+      stats: this.finalStats,
+      telemetry: this.getTelemetry(),
+      tuning: this.getTuning(),
+    });
     this.status = 'dead';
     this.clock.stop();
   }
@@ -609,6 +711,7 @@ export class RhythmGameEngine {
       missReported: false,
       avoidReported: false,
     };
+    this.telemetry.recordBoxSpawn(next.color);
     this.previousCycle = this.currentCycle;
     this.currentCycle = next;
     return next;

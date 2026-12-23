@@ -12,6 +12,7 @@ import {
   type RunStats,
   type StreakState,
 } from './rhythm/gameEngine';
+import { initTelemetryPanel } from './ui/telemetryPanel';
 import { initTunerPanel, isTextEntryFocused } from './ui/tunerPanel';
 
 const FONT_FAMILY =
@@ -27,6 +28,8 @@ const FEEDBACK_BOTTOM_CLEARANCE_PX = 186;
 const BRAIN_METER_HEIGHT = 12;
 const BRAIN_METER_RADIUS = 6;
 const POST_DEATH_RESTART_COOLDOWN_MS = 350;
+const TELEMETRY_REFRESH_INTERVAL_MS = 100;
+const DUAL_DRAWER_MIN_VIEWPORT_WIDTH = 1080;
 
 const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
   neutral: { fill: 0x64748b, stroke: 0x94a3b8 },
@@ -160,6 +163,9 @@ async function bootstrap(): Promise<void> {
   const gameOverSurvived =
     getRequiredElement<HTMLSpanElement>('gameover-survived');
   const restartBtn = getRequiredElement<HTMLButtonElement>('restart-btn');
+  const gameOverTelemetryBtn = getRequiredElement<HTMLButtonElement>(
+    'gameover-telemetry-btn',
+  );
   const gameOverTunerBtn =
     getRequiredElement<HTMLButtonElement>('gameover-tuner-btn');
 
@@ -331,6 +337,7 @@ async function bootstrap(): Promise<void> {
   let displayedGreenProb = engine.getBrainState().greenProbability;
   let bpmFlashTimeout: number | null = null;
   let diedAtPerfMs = 0;
+  let lastTelemetryRenderMs = 0;
 
   const triggerHitPulse = (color: number): void => {
     hitPulse.active = true;
@@ -498,6 +505,7 @@ async function bootstrap(): Promise<void> {
     gameOverBestCombo.textContent = `${stats.bestCombo}x`;
     gameOverSurvived.textContent = `${stats.beatsSurvived}b · ${stats.survivalTimeSec.toFixed(1)}s`;
     gameOverOverlay.hidden = false;
+    telemetryPanel.render();
   };
 
   const startRun = (): void => {
@@ -508,12 +516,30 @@ async function bootstrap(): Promise<void> {
       updateBpmReadout(engine.getBpm());
       updateStreakUi(engine.getStreakState());
       updateControlsUi(true);
+      telemetryPanel.render();
       setFeedback(
         'Listen to the beat — hit Space on GREEN landings!',
         'neutral',
       );
     });
   };
+
+  const telemetryPanel = initTelemetryPanel({
+    getTelemetry: () => engine.getTelemetry(),
+    getRunHistory: () => engine.getRunHistory(),
+    getExportPayload: () => engine.getTelemetryExportPayload(),
+    onClearHistory: () => {
+      engine.clearRunHistory();
+    },
+    onOpen: () => {
+      if (
+        window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&
+        tunerPanel.isOpen()
+      ) {
+        tunerPanel.close();
+      }
+    },
+  });
 
   const tunerPanel = initTunerPanel({
     getTuning: () => engine.getTuning(),
@@ -524,6 +550,8 @@ async function bootstrap(): Promise<void> {
       updateStreakUi(engine.getStreakState());
       if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
         showGameOver(engine.getRunStats(audio.getCurrentTime()));
+      } else if (telemetryPanel.isOpen()) {
+        telemetryPanel.render();
       }
       return updated;
     },
@@ -532,7 +560,18 @@ async function bootstrap(): Promise<void> {
       updateBpmReadout(engine.getBpm());
       updateRampTag(updated);
       updateStreakUi(engine.getStreakState());
+      if (telemetryPanel.isOpen()) {
+        telemetryPanel.render();
+      }
       return updated;
+    },
+    onOpen: () => {
+      if (
+        window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&
+        telemetryPanel.isOpen()
+      ) {
+        telemetryPanel.close();
+      }
     },
   });
 
@@ -561,6 +600,11 @@ async function bootstrap(): Promise<void> {
     startRun();
   });
 
+  gameOverTelemetryBtn.addEventListener('click', () => {
+    gameOverTelemetryBtn.blur();
+    telemetryPanel.open();
+  });
+
   gameOverTunerBtn.addEventListener('click', () => {
     gameOverTunerBtn.blur();
     tunerPanel.open();
@@ -570,6 +614,9 @@ async function bootstrap(): Promise<void> {
   resetBrainBtn.addEventListener('click', () => {
     resetBrainBtn.blur();
     engine.resetBrain();
+    if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+    }
     setFeedback('Brain reset — back to 50% Green / 50% Red', 'neutral');
   });
 
@@ -585,10 +632,14 @@ async function bootstrap(): Promise<void> {
     bpmSlider.blur();
   });
 
-  // Keyboard input handler (Space for gameplay, Space/R for restart on Game Over, Esc closes tuners)
+  // Keyboard input handler (Space for gameplay, Space/R for restart on Game Over, Esc closes drawers)
   window.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.code === 'Escape' && tunerPanel.isOpen()) {
+    if (
+      event.code === 'Escape' &&
+      (tunerPanel.isOpen() || telemetryPanel.isOpen())
+    ) {
       tunerPanel.close();
+      telemetryPanel.close();
       return;
     }
 
@@ -642,6 +693,9 @@ async function bootstrap(): Promise<void> {
 
     if (result.justDied) {
       showGameOver(engine.getRunStats(audio.getCurrentTime()));
+    } else if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+      lastTelemetryRenderMs = performance.now();
     }
   });
 
@@ -734,6 +788,17 @@ async function bootstrap(): Promise<void> {
 
     if (tick.justDied) {
       showGameOver(tick.stats);
+    } else if (telemetryPanel.isOpen() && engine.isRunning()) {
+      const nowPerfMs = performance.now();
+      if (
+        tick.missedGreenBeat !== null ||
+        tick.avoidedRedBeat !== null ||
+        tick.bpmChanged ||
+        nowPerfMs - lastTelemetryRenderMs >= TELEMETRY_REFRESH_INTERVAL_MS
+      ) {
+        telemetryPanel.render();
+        lastTelemetryRenderMs = nowPerfMs;
+      }
     }
 
     // Smoothly animate cube brain tendency meter and reinforcement/miss pulse
