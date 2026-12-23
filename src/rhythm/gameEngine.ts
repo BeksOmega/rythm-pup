@@ -8,11 +8,7 @@ export type ActiveBoxColor = 'green' | 'red';
 export type BoxColor = 'neutral' | ActiveBoxColor;
 
 export type HitOutcome =
-  | 'hit'
-  | 'wrong-color'
-  | 'too-early'
-  | 'too-late'
-  | 'duplicate';
+  'hit' | 'wrong-color' | 'too-early' | 'too-late' | 'duplicate';
 
 export interface JudgmentResult {
   outcome: HitOutcome;
@@ -196,7 +192,12 @@ export class RhythmGameEngine {
     const cycleIndex = Math.floor((beatFloat - 1) / 2);
     const latestOddBeat = cycleIndex * 2 + 1;
     const cycle = this.findCycle(cycleIndex);
-    if (!cycle || cycle.judged || cycle.missReported || cycle.color !== 'green') {
+    if (
+      !cycle ||
+      cycle.judged ||
+      cycle.missReported ||
+      cycle.color !== 'green'
+    ) {
       return null;
     }
 

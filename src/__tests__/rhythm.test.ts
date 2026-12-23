@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   BeatClock,
+  clampBpm,
   DEFAULT_BPM,
   MAX_BPM,
   MIN_BPM,
-  clampBpm,
 } from '../rhythm/beatClock';
 import {
-  HIT_WINDOW_MS,
-  RhythmGameEngine,
   computeJumpHeight,
   findNearestLandingBeat,
+  HIT_WINDOW_MS,
+  RhythmGameEngine,
 } from '../rhythm/gameEngine';
 
 function createSequenceRandom(values: number[]): () => number {

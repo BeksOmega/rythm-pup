@@ -24,12 +24,7 @@ body {
   background: var(--bg);
   color: var(--text-primary);
   font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 #app {
@@ -224,7 +219,7 @@ body {
   gap: 10px;
 }
 
-.bpm-control input[type='range'] {
+.bpm-control input[type="range"] {
   width: 160px;
   accent-color: var(--accent);
   cursor: pointer;
@@ -273,7 +268,7 @@ body {
     padding: 14px;
   }
 
-  .bpm-control input[type='range'] {
+  .bpm-control input[type="range"] {
     width: 120px;
   }
 }

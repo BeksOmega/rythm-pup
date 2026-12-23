@@ -79,7 +79,9 @@ export class BeatClock {
     if (!this.running) {
       return 0;
     }
-    return this.anchorBeatFloat + (timeSec - this.anchorTimeSec) * (this.bpm / 60);
+    return (
+      this.anchorBeatFloat + (timeSec - this.anchorTimeSec) * (this.bpm / 60)
+    );
   }
 
   /**
@@ -87,7 +89,9 @@ export class BeatClock {
    * current anchor and BPM.
    */
   getTimeForBeat(beatIndex: number): number {
-    return this.anchorTimeSec + (beatIndex - this.anchorBeatFloat) * (60 / this.bpm);
+    return (
+      this.anchorTimeSec + (beatIndex - this.anchorBeatFloat) * (60 / this.bpm)
+    );
   }
 
   /**

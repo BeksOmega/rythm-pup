@@ -3,9 +3,9 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
-  RhythmGameEngine,
   type BoxColor,
   type JudgmentResult,
+  RhythmGameEngine,
 } from './rhythm/gameEngine';
 
 const FONT_FAMILY =
@@ -222,7 +222,10 @@ async function bootstrap(): Promise<void> {
       engine.start(startTimeSec);
       scoreValue.textContent = String(engine.getScore());
       updateControlsUi(true);
-      setFeedback('Listen to the beat — hit Space on GREEN landings!', 'neutral');
+      setFeedback(
+        'Listen to the beat — hit Space on GREEN landings!',
+        'neutral',
+      );
     });
   });
 
@@ -254,7 +257,10 @@ async function bootstrap(): Promise<void> {
       triggerHitPulse(BOX_COLORS.green.fill);
     } else if (result.outcome === 'wrong-color') {
       triggerHitPulse(BOX_COLORS.red.fill);
-    } else if (result.outcome === 'too-early' || result.outcome === 'too-late') {
+    } else if (
+      result.outcome === 'too-early' ||
+      result.outcome === 'too-late'
+    ) {
       triggerHitPulse(0xf59e0b);
     }
   });
@@ -274,7 +280,7 @@ async function bootstrap(): Promise<void> {
     const shadowAlpha = 0.35 * (1 - state.jumpHeight * 0.55);
     shadowGraphics
       .clear()
-      .ellipse(0, 0, (BOX_SIZE * 0.46) * shadowScale, 8 * shadowScale)
+      .ellipse(0, 0, BOX_SIZE * 0.46 * shadowScale, 8 * shadowScale)
       .fill({ color: 0x020617, alpha: shadowAlpha });
 
     // Two-beat visual metronome indicator (JUMP / LAND)
@@ -310,7 +316,13 @@ async function bootstrap(): Promise<void> {
         const alpha = (1 - t) * 0.85;
         pulseRingGraphics.position.y = boxGraphics.position.y - BOX_SIZE / 2;
         pulseRingGraphics
-          .roundRect(-ringSize / 2, -ringSize / 2, ringSize, ringSize, BOX_RADIUS + t * 8)
+          .roundRect(
+            -ringSize / 2,
+            -ringSize / 2,
+            ringSize,
+            ringSize,
+            BOX_RADIUS + t * 8,
+          )
           .stroke({ width: 3, color: hitPulse.color, alpha });
       }
     }

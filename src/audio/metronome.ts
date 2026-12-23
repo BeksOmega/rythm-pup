@@ -82,7 +82,10 @@ export class MetronomeAudio {
     const horizon = now + SCHEDULE_AHEAD_SEC;
     while (this.clock.getTimeForBeat(this.nextBeatToSchedule) <= horizon) {
       const beatIndex = this.nextBeatToSchedule;
-      this.scheduleClick(this.clock.getTimeForBeat(beatIndex), beatIndex % 2 === 0);
+      this.scheduleClick(
+        this.clock.getTimeForBeat(beatIndex),
+        beatIndex % 2 === 0,
+      );
       this.nextBeatToSchedule += 1;
     }
   }
