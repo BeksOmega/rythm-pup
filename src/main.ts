@@ -7,9 +7,9 @@ const CARD_WIDTH = 240;
 const CARD_HEIGHT = 128;
 
 async function bootstrap(): Promise<void> {
-  const stageContainer = document.getElementById('stage-container');
-  if (!stageContainer) {
-    throw new Error('Missing required DOM element #stage-container');
+  const appContainer = document.getElementById('app');
+  if (!appContainer) {
+    throw new Error('Missing required DOM element #app');
   }
 
   const app = new Application();
@@ -18,10 +18,10 @@ async function bootstrap(): Promise<void> {
     antialias: true,
     autoDensity: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
-    resizeTo: stageContainer,
+    resizeTo: appContainer,
   });
 
-  stageContainer.appendChild(app.canvas);
+  appContainer.appendChild(app.canvas);
 
   const root = new Container();
   const card = new Graphics()
