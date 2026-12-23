@@ -10,12 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepare": "node -e \"process.exit(process.env.CI && process.env.CI !== '0' && process.env.CI !== 'false' ? 0 : 1)\" || husky"
-  },
-  "lint-staged": {
-    "*.{ts,tsx}": [
-      "vitest related --run"
-    ]
+    "prepare": "husky"
   },
   "dependencies": {
     "pixi.js": "^8.9.2"

@@ -13,23 +13,17 @@ Install dependencies locally:
 npm install
 ```
 
-Running `npm install` automatically activates the Husky Git hooks via the `prepare` script in `package.json`. In CI environments (when `CI` is set, e.g. `CI=true npm ci`), hook installation is skipped.
+Running `npm install` automatically activates the Husky Git hooks via the `prepare` script in `package.json`.
 
 ## Local Validation Checks
 
 Run the same checks that `.github/workflows/ci.yml` executes before pushing changes:
 
-| Command | Purpose |
-| --- | --- |
-| `npm run typecheck` | Run strict TypeScript type checking (`tsc --noEmit`) |
-| `npm test` | Run all Vitest unit tests once (`vitest run`) |
-| `npm run build` | Build the production bundle into `dist/` (respects `VITE_BASE_PATH`) |
+- `npm run typecheck`
+- `npm test`
+- `npm run build`
 
-Additional development scripts:
-
-- `npm run dev` — Start the Vite local dev server
-- `npm run preview` — Preview the production build locally
-- `npm run test:watch` — Run Vitest in watch mode
+See [Available Scripts](README.md#available-scripts) for what each script does.
 
 ### Guardrails
 
@@ -40,9 +34,7 @@ Additional development scripts:
 
 Commits are guarded by [Husky](https://typicode.github.io/husky/) and [lint-staged](https://github.com/lint-staged/lint-staged):
 
-1. **`.husky/pre-commit`** runs in strict shell mode (`set -eu`), so any non-zero exit code immediately aborts the commit without swallowing output.
-2. It executes:
-   - `npm run typecheck` — verifies TypeScript compilation across the project.
-   - `npx lint-staged` — runs `vitest related --run` on staged `*.{ts,tsx}` files.
-3. **`lint-staged`** automatically stashes unstaged working-tree edits before running checks and restores them afterward, so partial commits work safely.
-4. **Extensibility:** Future linters or formatters can be added directly to the `"lint-staged"` configuration in `package.json` without changing `.husky/pre-commit`.
+1. **`.husky/pre-commit`** runs `npx lint-staged --hide-all`.
+2. **`lint-staged.config.js`** runs `tsc --noEmit` (project-wide) and `vitest related --run` when `*.{ts,tsx}` files are staged. Commits with no staged TypeScript files skip the local typecheck and rely on CI.
+3. Because `--hide-all` is enabled, `lint-staged` hides unstaged changes and untracked files before running checks and restores them afterward, so checks validate only the staged content.
+4. **Extensibility:** Future linters or formatters can be added directly to `lint-staged.config.js` without changing `.husky/pre-commit`.

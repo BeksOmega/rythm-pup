@@ -1,4 +1,1 @@
-set -eu
-
-npm run typecheck
-npx lint-staged
+npx lint-staged --hide-all
