@@ -1,0 +1,304 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BeatClock,
+  DEFAULT_BPM,
+  MAX_BPM,
+  MIN_BPM,
+  clampBpm,
+} from '../rhythm/beatClock';
+import {
+  HIT_WINDOW_MS,
+  RhythmGameEngine,
+  computeJumpHeight,
+  findNearestLandingBeat,
+} from '../rhythm/gameEngine';
+
+function createSequenceRandom(values: number[]): () => number {
+  let index = 0;
+  return () => {
+    const value = values[index % values.length] ?? 0;
+    index += 1;
+    return value;
+  };
+}
+
+describe('BeatClock', () => {
+  it('computes beat index and phase accurately at 120 BPM', () => {
+    const clock = new BeatClock(120); // 0.5s per beat
+    clock.start(10.0);
+
+    expect(clock.getBeatState(10.0)).toMatchObject({
+      beatIndex: 0,
+      isJumpBeat: true,
+      isLandingBeat: false,
+    });
+    expect(clock.getBeatState(10.0).phase).toBeCloseTo(0, 6);
+
+    const midJump = clock.getBeatState(10.25);
+    expect(midJump.beatIndex).toBe(0);
+    expect(midJump.phase).toBeCloseTo(0.5, 6);
+    expect(midJump.isJumpBeat).toBe(true);
+
+    const landing = clock.getBeatState(10.5);
+    expect(landing.beatIndex).toBe(1);
+    expect(landing.phase).toBeCloseTo(0, 6);
+    expect(landing.isJumpBeat).toBe(false);
+    expect(landing.isLandingBeat).toBe(true);
+
+    const nextJump = clock.getBeatState(11.125);
+    expect(nextJump.beatIndex).toBe(2);
+    expect(nextJump.phase).toBeCloseTo(0.25, 6);
+    expect(nextJump.isJumpBeat).toBe(true);
+  });
+
+  it('clamps BPM to [MIN_BPM, MAX_BPM] and handles non-finite inputs', () => {
+    expect(clampBpm(30)).toBe(MIN_BPM);
+    expect(clampBpm(240)).toBe(MAX_BPM);
+    expect(clampBpm(Number.NaN)).toBe(DEFAULT_BPM);
+    expect(clampBpm(132)).toBe(132);
+  });
+
+  it('transitions cleanly across mid-run BPM changes without phase jump', () => {
+    const clock = new BeatClock(120); // 0.5s per beat
+    clock.start(0);
+
+    // At t = 0.75s -> beat 1.5 (halfway through beat 1)
+    const beforeChange = clock.getBeatPosition(0.75);
+    expect(beforeChange).toBeCloseTo(1.5, 6);
+
+    // Change BPM to 60 (1.0s per beat) at t = 0.75s
+    clock.setBpm(60, 0.75);
+
+    // Phase at the instant of change is continuous (no jump)
+    expect(clock.getBeatPosition(0.75)).toBeCloseTo(1.5, 6);
+
+    // Remaining 0.5 beats at 60 BPM takes 0.5s -> beat 2 lands at t = 1.25s
+    expect(clock.getTimeForBeat(2)).toBeCloseTo(1.25, 6);
+    expect(clock.getBeatPosition(1.25)).toBeCloseTo(2.0, 6);
+
+    // Beat 3 lands 1.0s later at t = 2.25s
+    expect(clock.getTimeForBeat(3)).toBeCloseTo(2.25, 6);
+
+    // Speed up to 180 BPM (1/3 s per beat) at t = 2.25s (beat 3.0)
+    clock.setBpm(180, 2.25);
+    expect(clock.getBeatPosition(2.25)).toBeCloseTo(3.0, 6);
+    expect(clock.getTimeForBeat(4)).toBeCloseTo(2.25 + 1 / 3, 6);
+  });
+});
+
+describe('Jump / rest alternation & color assignment', () => {
+  it('computes a smooth parabolic jump arc peaking at phase 0.5', () => {
+    expect(computeJumpHeight(0)).toBe(0);
+    expect(computeJumpHeight(0.25)).toBeCloseTo(0.75, 6);
+    expect(computeJumpHeight(0.5)).toBeCloseTo(1, 6);
+    expect(computeJumpHeight(0.75)).toBeCloseTo(0.75, 6);
+    expect(computeJumpHeight(1)).toBe(0);
+  });
+
+  it('alternates jump (even beats) and rest (odd beats) and persists cycle color', () => {
+    // 0.1 -> green (cycle 0), 0.9 -> red (cycle 1)
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: createSequenceRandom([0.1, 0.9]),
+    });
+
+    // Neutral before starting
+    expect(engine.getVisualState(0).boxColor).toBe('neutral');
+    expect(engine.getVisualState(0).jumpHeight).toBe(0);
+
+    engine.start(0);
+
+    // Beat 0 (even): jumping, green
+    const beat0Mid = engine.getVisualState(0.25);
+    expect(beat0Mid.isJumpBeat).toBe(true);
+    expect(beat0Mid.jumpHeight).toBeCloseTo(1, 6);
+    expect(beat0Mid.boxColor).toBe('green');
+
+    // Beat 1 (odd): resting on ground, still green from cycle 0
+    const beat1Start = engine.getVisualState(0.5);
+    expect(beat1Start.isJumpBeat).toBe(false);
+    expect(beat1Start.isLandingBeat).toBe(true);
+    expect(beat1Start.jumpHeight).toBe(0);
+    expect(beat1Start.boxColor).toBe('green');
+
+    const beat1Mid = engine.getVisualState(0.75);
+    expect(beat1Mid.jumpHeight).toBe(0);
+    expect(beat1Mid.boxColor).toBe('green');
+
+    // Beat 2 (even): new jump, red (cycle 1)
+    const beat2Mid = engine.getVisualState(1.25);
+    expect(beat2Mid.isJumpBeat).toBe(true);
+    expect(beat2Mid.jumpHeight).toBeCloseTo(1, 6);
+    expect(beat2Mid.boxColor).toBe('red');
+
+    // Beat 3 (odd): resting, stays red
+    const beat3Mid = engine.getVisualState(1.75);
+    expect(beat3Mid.isLandingBeat).toBe(true);
+    expect(beat3Mid.jumpHeight).toBe(0);
+    expect(beat3Mid.boxColor).toBe('red');
+  });
+
+  it('finds the nearest odd landing beat correctly', () => {
+    expect(findNearestLandingBeat(0.1)).toBe(1);
+    expect(findNearestLandingBeat(0.95)).toBe(1);
+    expect(findNearestLandingBeat(1.0)).toBe(1);
+    expect(findNearestLandingBeat(1.8)).toBe(1);
+    expect(findNearestLandingBeat(2.0)).toBe(3);
+    expect(findNearestLandingBeat(2.9)).toBe(3);
+  });
+});
+
+describe('Spacebar ±120 ms hit window & scoring', () => {
+  it('awards +1 on green landing beat within ±120 ms (exact, early, and late boundaries)', () => {
+    // All green cycles
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // 0.5s per beat -> landing beats at 0.5s, 1.5s, 2.5s
+      random: () => 0.1,
+    });
+    engine.start(0);
+
+    // Cycle 0 (beat 1 at t = 0.500s): exact hit (0 ms)
+    const exact = engine.judgePress(0.5);
+    expect(exact).toMatchObject({
+      outcome: 'hit',
+      targetBeat: 1,
+      boxColor: 'green',
+      scoreDelta: 1,
+      score: 1,
+    });
+    expect(exact.offsetMs).toBeCloseTo(0, 6);
+
+    // Cycle 1 (beat 3 at t = 1.500s): early boundary (-120 ms)
+    const earlyEdge = engine.judgePress(1.5 - HIT_WINDOW_MS / 1000);
+    expect(earlyEdge).toMatchObject({
+      outcome: 'hit',
+      targetBeat: 3,
+      boxColor: 'green',
+      scoreDelta: 1,
+      score: 2,
+    });
+    expect(earlyEdge.offsetMs).toBeCloseTo(-120, 6);
+
+    // Cycle 2 (beat 5 at t = 2.500s): late boundary (+120 ms)
+    const lateEdge = engine.judgePress(2.5 + HIT_WINDOW_MS / 1000);
+    expect(lateEdge).toMatchObject({
+      outcome: 'hit',
+      targetBeat: 5,
+      boxColor: 'green',
+      scoreDelta: 1,
+      score: 3,
+    });
+    expect(lateEdge.offsetMs).toBeCloseTo(120, 6);
+  });
+
+  it('rejects presses on a red box with wrong-color and awards 0 points', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => 0.9, // always red
+    });
+    engine.start(0);
+
+    const result = engine.judgePress(0.51);
+    expect(result).toMatchObject({
+      outcome: 'wrong-color',
+      targetBeat: 1,
+      boxColor: 'red',
+      scoreDelta: 0,
+      score: 0,
+    });
+    expect(result.offsetMs).toBeCloseTo(10, 5);
+  });
+
+  it('rejects presses outside ±120 ms as too-early or too-late', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // beat 1 at t = 0.500s
+      random: () => 0.1, // green
+    });
+    engine.start(0);
+
+    // -121 ms -> too early
+    const tooEarly = engine.judgePress(0.5 - 0.121);
+    expect(tooEarly).toMatchObject({
+      outcome: 'too-early',
+      targetBeat: 1,
+      scoreDelta: 0,
+      score: 0,
+    });
+
+    // +121 ms -> too late
+    const tooLate = engine.judgePress(0.5 + 0.121);
+    expect(tooLate).toMatchObject({
+      outcome: 'too-late',
+      targetBeat: 1,
+      scoreDelta: 0,
+      score: 0,
+    });
+  });
+
+  it('prevents double-scoring on the same landing beat', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // beat 1 at t = 0.500s
+      random: () => 0.1, // green
+    });
+    engine.start(0);
+
+    const first = engine.judgePress(0.48);
+    expect(first.outcome).toBe('hit');
+    expect(first.score).toBe(1);
+
+    const second = engine.judgePress(0.52);
+    expect(second).toMatchObject({
+      outcome: 'duplicate',
+      targetBeat: 1,
+      scoreDelta: 0,
+      score: 1,
+    });
+  });
+
+  it('reports missed green landing beats once after the +120 ms window closes', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // beat 1 at t = 0.500s
+      random: () => 0.1, // green
+    });
+    engine.start(0);
+
+    // Ensure cycle 0 visual state has been evaluated so cycle 0 color is green
+    engine.getVisualState(0.25);
+
+    // Still inside window at +100 ms
+    expect(engine.consumeMissedGreenBeat(0.6)).toBeNull();
+
+    // Past window at +130 ms -> reported once
+    expect(engine.consumeMissedGreenBeat(0.63)).toBe(1);
+
+    // Subsequent calls for the same beat return null
+    expect(engine.consumeMissedGreenBeat(0.7)).toBeNull();
+  });
+
+  it('evaluates hit window accurately after a mid-run BPM change', () => {
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // 0.5s/beat
+      random: () => 0.1, // green
+    });
+    engine.start(0);
+
+    // Halfway through beat 0 (t = 0.25s, beat 0.5), slow down to 60 BPM (1.0s/beat).
+    // Beat 1 now lands at t = 0.25 + 0.5 * 1.0 = 0.75s.
+    engine.setBpm(60, 0.25);
+
+    // Pressing at t = 0.50s (old beat 1 time) is now -250 ms -> too early
+    const atOldBeatTime = engine.judgePress(0.5);
+    expect(atOldBeatTime.outcome).toBe('too-early');
+    expect(atOldBeatTime.offsetMs).toBeCloseTo(-250, 5);
+
+    // Pressing at t = 0.78s (+30 ms after new beat 1 time) -> hit!
+    const atNewBeatTime = engine.judgePress(0.78);
+    expect(atNewBeatTime).toMatchObject({
+      outcome: 'hit',
+      targetBeat: 1,
+      scoreDelta: 1,
+      score: 1,
+    });
+    expect(atNewBeatTime.offsetMs).toBeCloseTo(30, 5);
+  });
+});
