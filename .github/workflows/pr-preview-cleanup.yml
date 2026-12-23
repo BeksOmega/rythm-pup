@@ -1,0 +1,79 @@
+name: Cleanup PR Preview
+
+on:
+  pull_request:
+    types:
+      - closed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  cleanup-pr-preview:
+    name: Remove PR preview from gh-pages
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gh-pages-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Check if gh-pages branch exists
+        id: check_branch
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --heads "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout gh-pages branch
+        if: steps.check_branch.outputs.exists == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+
+      - name: Delete PR preview directory and push
+        if: steps.check_branch.outputs.exists == 'true'
+        shell: bash
+        run: |
+          PREVIEW_DIR="pr-preview/pr-${{ github.event.pull_request.number }}"
+          if [[ -d "${PREVIEW_DIR}" ]]; then
+            git rm -rf "${PREVIEW_DIR}"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: remove PR preview for #${{ github.event.pull_request.number }}"
+            git push origin gh-pages
+          else
+            echo "No preview directory found at ${PREVIEW_DIR}; nothing to clean up."
+          fi
+
+      - name: Update PR preview comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- rythm-pup-pr-preview -->';
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = context.payload.pull_request.number;
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number: prNumber },
+            );
+            const existing = comments.find((c) => c.body?.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body: [
+                  marker,
+                  '### Live PR Preview',
+                  '',
+                  `The preview deployment for PR #${prNumber} has been cleaned up from \`gh-pages\`.`,
+                ].join('\n'),
+              });
+            }
