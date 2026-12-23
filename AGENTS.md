@@ -21,12 +21,13 @@ Before opening or updating a pull request, run all checks executed by the `verif
 
 ```bash
 npm run check
+npm run unused-deps
 npm run typecheck
 npm test
 npm run build
 ```
 
-All four commands must exit with status `0`. When modifying `package.json` or `package-lock.json`, also run the production dependency audit check executed by `.github/workflows/dependency-audit.yml`:
+All five commands must exit with status `0`. When modifying `package.json` or `package-lock.json`, also run the production dependency audit check executed by `.github/workflows/dependency-audit.yml`:
 
 ```bash
 npm audit --omit=dev --audit-level=high
