@@ -26,7 +26,13 @@ npm test
 npm run build
 ```
 
-All four commands must exit with status `0`. See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
+All four commands must exit with status `0`. When modifying `package.json` or `package-lock.json`, also run the production dependency audit check executed by `.github/workflows/dependency-audit.yml`:
+
+```bash
+npm audit --omit=dev --audit-level=high
+```
+
+See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
 
