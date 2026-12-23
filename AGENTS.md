@@ -21,12 +21,13 @@ Before opening or updating a pull request, run all checks executed by the `verif
 
 ```bash
 npm run check
+npm run unused-deps
 npm run typecheck
 npm test
 npm run build
 ```
 
-All four commands must exit with status `0`. See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
+All five commands must exit with status `0`. See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
 
