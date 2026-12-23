@@ -58,6 +58,14 @@ describe('BeatClock', () => {
     expect(clampBpm(132)).toBe(132);
   });
 
+  it('defaults to 80 BPM within [MIN_BPM, MAX_BPM]', () => {
+    expect(DEFAULT_BPM).toBe(80);
+    expect(DEFAULT_BPM).toBeGreaterThanOrEqual(MIN_BPM);
+    expect(DEFAULT_BPM).toBeLessThanOrEqual(MAX_BPM);
+    expect(new BeatClock().getBpm()).toBe(80);
+    expect(new RhythmGameEngine().getBpm()).toBe(80);
+  });
+
   it('transitions cleanly across mid-run BPM changes without phase jump', () => {
     const clock = new BeatClock(120); // 0.5s per beat
     clock.start(0);

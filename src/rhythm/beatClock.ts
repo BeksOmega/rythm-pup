@@ -1,6 +1,6 @@
 export const MIN_BPM = 60;
 export const MAX_BPM = 180;
-export const DEFAULT_BPM = 110;
+export const DEFAULT_BPM = 80;
 
 export interface BeatState {
   /** Continuous beat position since start (0.0 at beat 0, 1.0 at beat 1, etc.). */
