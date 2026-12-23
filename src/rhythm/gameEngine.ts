@@ -27,8 +27,6 @@ export interface JudgmentResult {
   boxColor: ActiveBoxColor;
   /** Updated cumulative score. */
   score: number;
-  /** Color reinforced in the cube brain by this press, or null if no reinforcement occurred. */
-  reinforcedColor: ActiveBoxColor | null;
   /** Snapshot of the cube brain's learned probabilities after this judgment. */
   brain: CubeBrainState;
 }
@@ -62,8 +60,7 @@ interface CycleState {
 export interface RhythmGameOptions {
   initialBpm?: number;
   random?: () => number;
-  brain?: CubeBrain;
-  brainOptions?: CubeBrainOptions;
+  brainOptions?: Omit<CubeBrainOptions, 'random'>;
 }
 
 /**
@@ -96,12 +93,10 @@ export class RhythmGameEngine {
 
   constructor(options: RhythmGameOptions = {}) {
     this.clock = new BeatClock(options.initialBpm ?? DEFAULT_BPM);
-    this.brain =
-      options.brain ??
-      new CubeBrain({
-        ...options.brainOptions,
-        random: options.random ?? options.brainOptions?.random,
-      });
+    this.brain = new CubeBrain({
+      ...options.brainOptions,
+      random: options.random,
+    });
   }
 
   getScore(): number {
@@ -185,12 +180,10 @@ export class RhythmGameEngine {
     const cycle = this.getOrCreateCycle(cycleIndex);
 
     let outcome: HitOutcome;
-    let reinforcedColor: ActiveBoxColor | null = null;
     if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
-      reinforcedColor = cycle.color;
       this.brain.reinforce(cycle.color);
       if (cycle.color === 'green') {
         this.score += 1;
@@ -208,7 +201,6 @@ export class RhythmGameEngine {
       targetBeat,
       boxColor: cycle.color,
       score: this.score,
-      reinforcedColor,
       brain: this.brain.getState(),
     };
   }

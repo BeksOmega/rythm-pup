@@ -71,12 +71,12 @@ function formatJudgment(result: JudgmentResult): {
   switch (result.outcome) {
     case 'hit':
       return {
-        text: `HIT! +1 · Reinforced GREEN (${formatPercent(result.brain.greenProbability)}) (${offset})`,
+        text: `HIT! +1 · GREEN now ${formatPercent(result.brain.greenProbability)} (${offset})`,
         tone: 'hit',
       };
     case 'wrong-color':
       return {
-        text: `WRONG COLOR — Reinforced RED (${formatPercent(result.brain.redProbability)}) (${offset})`,
+        text: `WRONG COLOR — RED now ${formatPercent(result.brain.redProbability)} (${offset})`,
         tone: 'miss',
       };
     case 'too-early':
@@ -132,64 +132,51 @@ async function bootstrap(): Promise<void> {
   const jumpDot = new Graphics();
   const landDot = new Graphics();
 
-  const createBeatLabel = (text: string, x: number): Text => {
+  const createLabel = (
+    text: string,
+    options: {
+      fill?: number;
+      fontSize?: number;
+      letterSpacing?: number;
+      anchorX?: number;
+    } = {},
+  ): Text => {
     const label = new Text({
       text,
       style: {
         fontFamily: FONT_FAMILY,
-        fontSize: 11,
+        fontSize: options.fontSize ?? 11,
         fontWeight: '700',
-        fill: 0x94a3b8,
-        letterSpacing: 1.2,
+        fill: options.fill ?? 0x94a3b8,
+        letterSpacing: options.letterSpacing ?? 1.2,
       },
     });
-    label.anchor.set(0.5);
-    label.position.set(x, 22);
+    label.anchor.set(options.anchorX ?? 0.5, 0.5);
     return label;
   };
-  const jumpLabel = createBeatLabel('JUMP', -46);
-  const landLabel = createBeatLabel('LAND', 46);
+  const jumpLabel = createLabel('JUMP');
+  jumpLabel.position.set(-46, 22);
+  const landLabel = createLabel('LAND');
+  landLabel.position.set(46, 22);
 
   beatIndicatorContainer.addChild(jumpDot, landDot, jumpLabel, landLabel);
 
   // Cube brain learned tendency meter
   const brainMeterContainer = new Container();
   const brainBarGraphics = new Graphics();
-  const brainGreenLabel = new Text({
-    text: 'GREEN 50%',
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: 11,
-      fontWeight: '700',
-      fill: 0x86efac,
-      letterSpacing: 0.6,
-    },
+  const brainGreenLabel = createLabel('GREEN 50%', {
+    fill: 0x86efac,
+    letterSpacing: 0.6,
+    anchorX: 0,
   });
-  brainGreenLabel.anchor.set(0, 0.5);
-
-  const brainTitleLabel = new Text({
-    text: 'CUBE BRAIN',
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: 10,
-      fontWeight: '700',
-      fill: 0x94a3b8,
-      letterSpacing: 1.2,
-    },
+  const brainTitleLabel = createLabel('CUBE BRAIN', {
+    fontSize: 10,
   });
-  brainTitleLabel.anchor.set(0.5, 0.5);
-
-  const brainRedLabel = new Text({
-    text: '50% RED',
-    style: {
-      fontFamily: FONT_FAMILY,
-      fontSize: 11,
-      fontWeight: '700',
-      fill: 0xfca5a5,
-      letterSpacing: 0.6,
-    },
+  const brainRedLabel = createLabel('50% RED', {
+    fill: 0xfca5a5,
+    letterSpacing: 0.6,
+    anchorX: 1,
   });
-  brainRedLabel.anchor.set(1, 0.5);
 
   brainMeterContainer.addChild(
     brainBarGraphics,
@@ -308,10 +295,7 @@ async function bootstrap(): Promise<void> {
   ): void => {
     const halfW = brainMeterWidth / 2;
     const barY = 6;
-    const greenWidth = Math.max(
-      0,
-      Math.min(brainMeterWidth, brainMeterWidth * greenProb),
-    );
+    const greenWidth = brainMeterWidth * greenProb;
     const splitX = -halfW + greenWidth;
 
     brainBarGraphics.clear();
@@ -328,32 +312,21 @@ async function bootstrap(): Promise<void> {
       .fill({ color: BOX_COLORS.red.fill, alpha: 0.85 });
 
     // Green left segment with rounded left corners and flat inner edge at splitX
-    if (greenWidth > 0) {
-      const capWidth = Math.min(greenWidth, BRAIN_METER_RADIUS * 2);
-      brainBarGraphics.roundRect(
+    brainBarGraphics
+      .roundRect(
         -halfW,
         barY - BRAIN_METER_HEIGHT / 2,
-        capWidth,
+        BRAIN_METER_RADIUS * 2,
         BRAIN_METER_HEIGHT,
         BRAIN_METER_RADIUS,
-      );
-
-      if (greenWidth > BRAIN_METER_RADIUS) {
-        const bodyWidth =
-          greenWidth >= brainMeterWidth - BRAIN_METER_RADIUS
-            ? brainMeterWidth - BRAIN_METER_RADIUS * 2
-            : greenWidth - BRAIN_METER_RADIUS;
-        if (bodyWidth > 0) {
-          brainBarGraphics.rect(
-            -halfW + BRAIN_METER_RADIUS,
-            barY - BRAIN_METER_HEIGHT / 2,
-            bodyWidth,
-            BRAIN_METER_HEIGHT,
-          );
-        }
-      }
-      brainBarGraphics.fill({ color: BOX_COLORS.green.fill, alpha: 0.9 });
-    }
+      )
+      .rect(
+        -halfW + BRAIN_METER_RADIUS,
+        barY - BRAIN_METER_HEIGHT / 2,
+        greenWidth - BRAIN_METER_RADIUS,
+        BRAIN_METER_HEIGHT,
+      )
+      .fill({ color: BOX_COLORS.green.fill, alpha: 0.9 });
 
     // Track outline (pulses in the reinforced color or warn tone on missed green)
     const strokeColor =
@@ -466,13 +439,11 @@ async function bootstrap(): Promise<void> {
     const feedback = formatJudgment(result);
     setFeedback(feedback.text, feedback.tone);
 
-    if (result.reinforcedColor !== null) {
-      triggerBrainPulse(result.reinforcedColor);
-    }
-
     if (result.outcome === 'hit') {
+      triggerBrainPulse('green');
       triggerHitPulse(BOX_COLORS.green.fill);
     } else if (result.outcome === 'wrong-color') {
+      triggerBrainPulse('red');
       triggerHitPulse(BOX_COLORS.red.fill);
     } else if (
       result.outcome === 'too-early' ||
@@ -548,10 +519,7 @@ async function bootstrap(): Promise<void> {
     const missedBeat = engine.consumeMissedGreenBeat(nowSec);
     if (missedBeat !== null) {
       const greenPct = formatPercent(engine.getBrainState().greenProbability);
-      setFeedback(
-        `MISSED! Green box landed · GREEN dipped (${greenPct})`,
-        'miss',
-      );
+      setFeedback(`MISSED! Green box landed · GREEN now ${greenPct}`, 'miss');
       triggerBrainPulse('warn', 0.65);
     }
 

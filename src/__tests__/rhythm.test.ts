@@ -338,7 +338,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(hit0).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
-      reinforcedColor: 'green',
       score: 1,
     });
     expect(hit0.brain.greenProbability).toBe(0.6);
@@ -362,7 +361,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(greenHit).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
-      reinforcedColor: 'green',
       score: 1,
     });
     expect(greenHit.brain.greenProbability).toBe(0.6);
@@ -371,7 +369,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(redPressPullback).toMatchObject({
       outcome: 'wrong-color',
       boxColor: 'red',
-      reinforcedColor: 'red',
       score: 1,
     });
     expect(redPressPullback.brain.greenProbability).toBe(0.5);
@@ -385,7 +382,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(redPressAtFloor).toMatchObject({
       outcome: 'wrong-color',
       boxColor: 'red',
-      reinforcedColor: 'red',
       score: 1,
     });
     expect(redPressAtFloor.brain.greenProbability).toBe(0.5);
@@ -408,12 +404,10 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     // Off-beat presses on cycle 1 (beat 3 at t = 1.5s) do not alter probability
     const early = engine.judgePress(1.5 - 0.15);
     expect(early.outcome).toBe('too-early');
-    expect(early.reinforcedColor).toBeNull();
     expect(engine.getBrainState().greenProbability).toBe(0.6);
 
     const late = engine.judgePress(1.5 + 0.15);
     expect(late.outcome).toBe('too-late');
-    expect(late.reinforcedColor).toBeNull();
     expect(engine.getBrainState().greenProbability).toBe(0.6);
 
     // Missed green beat on cycle 1 lowers green probability once by greenMissStep (0.60 -> 0.56)
@@ -428,13 +422,12 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
 
     // On-beat hit on cycle 2 (beat 5 at t = 2.5s) reinforces once (0.56 -> 0.66)
     const hit = engine.judgePress(2.5);
-    expect(hit.reinforcedColor).toBe('green');
+    expect(hit.outcome).toBe('hit');
     expect(engine.getBrainState().greenProbability).toBe(0.66);
 
     // Duplicate press on cycle 2 does not reinforce again or trigger a miss penalty
     const dup = engine.judgePress(2.52);
     expect(dup.outcome).toBe('duplicate');
-    expect(dup.reinforcedColor).toBeNull();
     expect(engine.getBrainState().greenProbability).toBe(0.66);
     expect(engine.consumeMissedGreenBeat(2.7)).toBeNull();
     expect(engine.getBrainState().greenProbability).toBe(0.66);
@@ -448,7 +441,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       random: createSequenceRandom([0.9, 0.0, 0.0, 0.0, 0.0]),
       brainOptions: {
         initialGreenProbability: 0.6,
-        minGreenProbability: 0.1, // sanitized up to 0.5 floor
         reinforcementStep: 0.1,
         greenMissStep: 0.06,
       },
@@ -500,9 +492,6 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState()).toEqual({
       greenProbability: 0.5,
       redProbability: 0.5,
-      greenReinforcements: 0,
-      redReinforcements: 0,
-      lastReinforced: null,
     });
   });
 });

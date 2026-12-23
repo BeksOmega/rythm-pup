@@ -1,27 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   CubeBrain,
-  DEFAULT_GREEN_MISS_STEP,
   DEFAULT_INITIAL_GREEN_PROBABILITY,
-  DEFAULT_MAX_GREEN_PROBABILITY,
-  DEFAULT_MIN_GREEN_PROBABILITY,
   DEFAULT_REINFORCEMENT_STEP,
-  MIN_ALLOWED_GREEN_PROBABILITY,
+  MAX_GREEN_PROBABILITY,
+  MIN_GREEN_PROBABILITY,
 } from '../rhythm/cubeBrain';
 
 describe('CubeBrain', () => {
-  it('starts neutral at 50/50 green vs. red with zero reinforcements', () => {
+  it('starts neutral at 50/50 green vs. red', () => {
     const brain = new CubeBrain();
 
     expect(brain.getGreenProbability()).toBe(DEFAULT_INITIAL_GREEN_PROBABILITY);
     expect(brain.getRedProbability()).toBe(0.5);
-    expect(brain.minGreenProbability).toBe(MIN_ALLOWED_GREEN_PROBABILITY);
     expect(brain.getState()).toEqual({
       greenProbability: 0.5,
       redProbability: 0.5,
-      greenReinforcements: 0,
-      redReinforcements: 0,
-      lastReinforced: null,
     });
   });
 
@@ -32,13 +26,10 @@ describe('CubeBrain', () => {
     expect(brain.chooseColor()).toBe('red');
 
     // Reinforcing green increases probability from 0.50 -> 0.58
-    const state = brain.reinforce('green');
-    expect(state).toEqual({
+    brain.reinforce('green');
+    expect(brain.getState()).toEqual({
       greenProbability: 0.5 + DEFAULT_REINFORCEMENT_STEP,
       redProbability: 0.5 - DEFAULT_REINFORCEMENT_STEP,
-      greenReinforcements: 1,
-      redReinforcements: 0,
-      lastReinforced: 'green',
     });
 
     // Now RNG 0.55 < 0.58 selects green
@@ -51,25 +42,19 @@ describe('CubeBrain', () => {
     // At 50% green, RNG 0.45 selects green
     expect(brain.chooseColor()).toBe('green');
 
-    // Reinforcing red at 50/50 records the reinforcement but keeps green at 0.50 / red at 0.50
-    const afterRed = brain.reinforce('red');
-    expect(afterRed).toEqual({
+    // Reinforcing red at 50/50 keeps green at 0.50 / red at 0.50
+    brain.reinforce('red');
+    expect(brain.getState()).toEqual({
       greenProbability: 0.5,
       redProbability: 0.5,
-      greenReinforcements: 0,
-      redReinforcements: 1,
-      lastReinforced: 'red',
     });
     expect(brain.chooseColor()).toBe('green');
 
     // Penalizing a missed green at 50/50 also keeps green at 0.50 / red at 0.50
-    const afterMiss = brain.penalizeMissedGreen();
-    expect(afterMiss).toEqual({
+    brain.penalizeMissedGreen();
+    expect(brain.getState()).toEqual({
       greenProbability: 0.5,
       redProbability: 0.5,
-      greenReinforcements: 0,
-      redReinforcements: 1,
-      lastReinforced: 'red',
     });
   });
 
@@ -83,13 +68,10 @@ describe('CubeBrain', () => {
     expect(brain.chooseColor()).toBe('green');
 
     // Reinforcing red lowers green probability from 0.66 -> 0.58 (red 0.34 -> 0.42)
-    const afterFirstRed = brain.reinforce('red');
-    expect(afterFirstRed).toEqual({
+    brain.reinforce('red');
+    expect(brain.getState()).toEqual({
       greenProbability: 0.58,
       redProbability: 0.42,
-      greenReinforcements: 2,
-      redReinforcements: 1,
-      lastReinforced: 'red',
     });
     // Now RNG 0.62 >= 0.58 selects red
     expect(brain.chooseColor()).toBe('red');
@@ -111,11 +93,8 @@ describe('CubeBrain', () => {
     for (let i = 0; i < 20; i += 1) {
       brain.reinforce('green');
     }
-    expect(brain.getGreenProbability()).toBe(DEFAULT_MAX_GREEN_PROBABILITY);
-    expect(brain.getRedProbability()).toBeCloseTo(
-      1 - DEFAULT_MAX_GREEN_PROBABILITY,
-      6,
-    );
+    expect(brain.getGreenProbability()).toBe(MAX_GREEN_PROBABILITY);
+    expect(brain.getRedProbability()).toBeCloseTo(1 - MAX_GREEN_PROBABILITY, 6);
     // Exploration floor still allows red when RNG >= 0.9
     rngValue = 0.95;
     expect(brain.chooseColor()).toBe('red');
@@ -123,8 +102,7 @@ describe('CubeBrain', () => {
     for (let i = 0; i < 40; i += 1) {
       brain.reinforce('red');
     }
-    expect(brain.getGreenProbability()).toBe(DEFAULT_MIN_GREEN_PROBABILITY);
-    expect(brain.getGreenProbability()).toBe(0.5);
+    expect(brain.getGreenProbability()).toBe(MIN_GREEN_PROBABILITY);
     expect(brain.getRedProbability()).toBe(0.5);
     // At 50/50 floor, RNG < 0.5 selects green and RNG >= 0.5 selects red
     rngValue = 0.45;
@@ -136,8 +114,6 @@ describe('CubeBrain', () => {
   it('supports retraining from a strong green preference back down to 50/50 without exceeding 50% red', () => {
     const brain = new CubeBrain({
       reinforcementStep: 0.1,
-      minGreenProbability: 0.5,
-      maxGreenProbability: 0.9,
       random: () => 0.55,
     });
 
@@ -155,14 +131,9 @@ describe('CubeBrain', () => {
     expect(brain.getGreenProbability()).toBe(0.5);
     expect(brain.getRedProbability()).toBe(0.5);
     expect(brain.chooseColor()).toBe('red');
-    expect(brain.getState()).toMatchObject({
-      greenReinforcements: 4,
-      redReinforcements: 5,
-      lastReinforced: 'red',
-    });
   });
 
-  it('resets learned probability and reinforcement history back to initial state', () => {
+  it('resets learned probability back to initial state', () => {
     const brain = new CubeBrain();
     brain.reinforce('green');
     brain.reinforce('green');
@@ -172,37 +143,30 @@ describe('CubeBrain', () => {
     expect(brain.getState()).toEqual({
       greenProbability: 0.5,
       redProbability: 0.5,
-      greenReinforcements: 0,
-      redReinforcements: 0,
-      lastReinforced: null,
     });
   });
 
   it('lowers trained green probability by the smaller miss step on missed green beats and clamps at 50%', () => {
     const brain = new CubeBrain();
-    expect(brain.greenMissStep).toBe(DEFAULT_GREEN_MISS_STEP);
+    expect(brain.greenMissStep).toBe(DEFAULT_REINFORCEMENT_STEP / 2);
     expect(brain.greenMissStep).toBeLessThan(brain.reinforcementStep);
 
     // Train green above 50% (0.50 -> 0.58)
     brain.reinforce('green');
     expect(brain.getGreenProbability()).toBe(0.58);
 
-    // A missed green beat reduces green probability from 0.58 -> 0.54 without counting as a red reinforcement
-    const afterMiss = brain.penalizeMissedGreen();
-    expect(afterMiss).toEqual({
+    // A missed green beat reduces green probability from 0.58 -> 0.54
+    brain.penalizeMissedGreen();
+    expect(brain.getState()).toEqual({
       greenProbability: 0.54,
       redProbability: 0.46,
-      greenReinforcements: 1,
-      redReinforcements: 0,
-      lastReinforced: 'green',
     });
 
-    // Repeated misses clamp at DEFAULT_MIN_GREEN_PROBABILITY (0.5) so red never exceeds 50%
+    // Repeated misses clamp at MIN_GREEN_PROBABILITY (0.5) so red never exceeds 50%
     for (let i = 0; i < 30; i += 1) {
       brain.penalizeMissedGreen();
     }
-    expect(brain.getGreenProbability()).toBe(DEFAULT_MIN_GREEN_PROBABILITY);
-    expect(brain.getGreenProbability()).toBe(0.5);
+    expect(brain.getGreenProbability()).toBe(MIN_GREEN_PROBABILITY);
     expect(brain.getRedProbability()).toBe(0.5);
   });
 
@@ -218,41 +182,5 @@ describe('CubeBrain', () => {
     expect(customMissBrain.greenMissStep).toBe(0.02);
     customMissBrain.penalizeMissedGreen();
     expect(customMissBrain.getGreenProbability()).toBe(0.58);
-  });
-
-  it('sanitizes invalid or inverted custom options safely and enforces the 50% minimum green floor', () => {
-    const invertedBrain = new CubeBrain({
-      minGreenProbability: 0.85,
-      maxGreenProbability: 0.15,
-      initialGreenProbability: Number.NaN,
-      reinforcementStep: -1,
-      greenMissStep: -0.5,
-    });
-
-    expect(invertedBrain.minGreenProbability).toBe(
-      MIN_ALLOWED_GREEN_PROBABILITY,
-    );
-    expect(invertedBrain.maxGreenProbability).toBe(0.85);
-    expect(invertedBrain.initialGreenProbability).toBe(0.5);
-    expect(invertedBrain.reinforcementStep).toBe(DEFAULT_REINFORCEMENT_STEP);
-    expect(invertedBrain.greenMissStep).toBe(DEFAULT_GREEN_MISS_STEP);
-
-    const lowFloorBrain = new CubeBrain({
-      minGreenProbability: 0.1,
-      maxGreenProbability: 0.3,
-      initialGreenProbability: 0.2,
-    });
-
-    expect(lowFloorBrain.minGreenProbability).toBe(
-      MIN_ALLOWED_GREEN_PROBABILITY,
-    );
-    expect(lowFloorBrain.maxGreenProbability).toBe(
-      MIN_ALLOWED_GREEN_PROBABILITY,
-    );
-    expect(lowFloorBrain.initialGreenProbability).toBe(
-      MIN_ALLOWED_GREEN_PROBABILITY,
-    );
-    expect(lowFloorBrain.getGreenProbability()).toBe(0.5);
-    expect(lowFloorBrain.getRedProbability()).toBe(0.5);
   });
 });
