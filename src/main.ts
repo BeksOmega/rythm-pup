@@ -14,6 +14,9 @@ const FONT_FAMILY =
 const BOX_SIZE = 88;
 const BOX_RADIUS = 14;
 const MAX_JUMP_HEIGHT_PX = 135;
+const BEAT_INDICATOR_OFFSET_Y = 42;
+const FEEDBACK_OFFSET_BELOW_BEAT_Y = 44;
+const FEEDBACK_BOTTOM_CLEARANCE_PX = 132;
 
 const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
   neutral: { fill: 0x64748b, stroke: 0x94a3b8 },
@@ -69,7 +72,9 @@ async function bootstrap(): Promise<void> {
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
   const bpmValue = getRequiredElement<HTMLSpanElement>('bpm-value');
   const scoreValue = getRequiredElement<HTMLSpanElement>('score-value');
+  const feedbackWrap = getRequiredElement<HTMLDivElement>('feedback-wrap');
   const feedbackBadge = getRequiredElement<HTMLDivElement>('feedback-badge');
+  const hudBottom = getRequiredElement<HTMLElement>('hud-bottom');
 
   const engine = new RhythmGameEngine({ initialBpm: DEFAULT_BPM });
   const audio = new MetronomeAudio(engine.clock);
@@ -140,7 +145,12 @@ async function bootstrap(): Promise<void> {
   let groundY = 0;
 
   const layoutStage = (width: number, height: number): void => {
-    groundY = Math.round(height * 0.62);
+    const bottomReserved = hudBottom.getBoundingClientRect().height + 36;
+    const maxGroundY = Math.max(
+      BOX_SIZE + MAX_JUMP_HEIGHT_PX + 12,
+      height - bottomReserved - FEEDBACK_BOTTOM_CLEARANCE_PX,
+    );
+    groundY = Math.round(Math.min(height * 0.55, maxGroundY));
     const centerX = width / 2;
 
     const lineWidth = Math.min(520, Math.max(240, width * 0.68));
@@ -158,7 +168,10 @@ async function bootstrap(): Promise<void> {
     boxGraphics.position.x = centerX;
     shadowGraphics.position.set(centerX, groundY + 4);
     pulseRingGraphics.position.set(centerX, groundY - BOX_SIZE / 2);
-    beatIndicatorContainer.position.set(centerX, groundY + 42);
+
+    const beatIndicatorY = groundY + BEAT_INDICATOR_OFFSET_Y;
+    beatIndicatorContainer.position.set(centerX, beatIndicatorY);
+    feedbackWrap.style.top = `${beatIndicatorY + FEEDBACK_OFFSET_BELOW_BEAT_Y}px`;
   };
 
   drawBox('neutral');

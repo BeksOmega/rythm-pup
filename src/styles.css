@@ -114,10 +114,13 @@ body {
 }
 
 .hud-feedback-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   justify-content: center;
-  margin-top: 8px;
-  margin-bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
 }
 
 .feedback-badge {
@@ -126,6 +129,7 @@ body {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.01em;
+  text-align: center;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(8px);
