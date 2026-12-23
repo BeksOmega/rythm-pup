@@ -215,7 +215,8 @@ export class RhythmGameEngine {
 
   /**
    * Checks whether a green landing beat has passed its +120 ms window without
-   * being judged. Returns the missed beat index at most once per beat.
+   * being judged. Applies a small downward nudge to green probability and
+   * returns the missed beat index at most once per beat.
    */
   consumeMissedGreenBeat(timeSec: number): number | null {
     if (!this.clock.isRunning()) {
@@ -239,6 +240,7 @@ export class RhythmGameEngine {
     const elapsedMs = (timeSec - targetTimeSec) * 1000;
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.missReported = true;
+      this.brain.penalizeMissedGreen();
       return latestOddBeat;
     }
 

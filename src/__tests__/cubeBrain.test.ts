@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CubeBrain,
+  DEFAULT_GREEN_MISS_STEP,
   DEFAULT_INITIAL_GREEN_PROBABILITY,
   DEFAULT_MAX_GREEN_PROBABILITY,
   DEFAULT_MIN_GREEN_PROBABILITY,
@@ -136,17 +137,58 @@ describe('CubeBrain', () => {
     });
   });
 
+  it('lowers green probability by the smaller miss step on missed green beats and respects the lower bound', () => {
+    const brain = new CubeBrain();
+    expect(brain.greenMissStep).toBe(DEFAULT_GREEN_MISS_STEP);
+    expect(brain.greenMissStep).toBeLessThan(brain.reinforcementStep);
+
+    // A missed green beat reduces green probability from 0.50 -> 0.46 without counting as a red reinforcement
+    const afterMiss = brain.penalizeMissedGreen();
+    expect(afterMiss).toEqual({
+      greenProbability: 0.5 - DEFAULT_GREEN_MISS_STEP,
+      redProbability: 0.5 + DEFAULT_GREEN_MISS_STEP,
+      greenReinforcements: 0,
+      redReinforcements: 0,
+      lastReinforced: null,
+    });
+
+    // Repeated misses still clamp at minGreenProbability (0.1)
+    for (let i = 0; i < 30; i += 1) {
+      brain.penalizeMissedGreen();
+    }
+    expect(brain.getGreenProbability()).toBe(DEFAULT_MIN_GREEN_PROBABILITY);
+    expect(brain.getRedProbability()).toBeCloseTo(
+      1 - DEFAULT_MIN_GREEN_PROBABILITY,
+      6,
+    );
+  });
+
+  it('defaults greenMissStep to half of a custom reinforcementStep and supports explicit overrides', () => {
+    const halfDefaultBrain = new CubeBrain({ reinforcementStep: 0.1 });
+    expect(halfDefaultBrain.greenMissStep).toBe(0.05);
+
+    const customMissBrain = new CubeBrain({
+      reinforcementStep: 0.1,
+      greenMissStep: 0.02,
+    });
+    expect(customMissBrain.greenMissStep).toBe(0.02);
+    customMissBrain.penalizeMissedGreen();
+    expect(customMissBrain.getGreenProbability()).toBe(0.48);
+  });
+
   it('sanitizes invalid or inverted custom options safely', () => {
     const brain = new CubeBrain({
       minGreenProbability: 0.85,
       maxGreenProbability: 0.15,
       initialGreenProbability: Number.NaN,
       reinforcementStep: -1,
+      greenMissStep: -0.5,
     });
 
     expect(brain.minGreenProbability).toBe(0.15);
     expect(brain.maxGreenProbability).toBe(0.85);
     expect(brain.initialGreenProbability).toBe(0.5);
     expect(brain.reinforcementStep).toBe(DEFAULT_REINFORCEMENT_STEP);
+    expect(brain.greenMissStep).toBe(DEFAULT_GREEN_MISS_STEP);
   });
 });

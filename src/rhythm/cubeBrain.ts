@@ -4,6 +4,7 @@ export const DEFAULT_INITIAL_GREEN_PROBABILITY = 0.5;
 export const DEFAULT_MIN_GREEN_PROBABILITY = 0.1;
 export const DEFAULT_MAX_GREEN_PROBABILITY = 0.9;
 export const DEFAULT_REINFORCEMENT_STEP = 0.08;
+export const DEFAULT_GREEN_MISS_STEP = DEFAULT_REINFORCEMENT_STEP / 2;
 
 export interface CubeBrainOptions {
   /** Starting probability of selecting green (default: 0.5). */
@@ -14,6 +15,8 @@ export interface CubeBrainOptions {
   maxGreenProbability?: number;
   /** Probability shift applied per on-beat reinforcement (default: 0.08). */
   reinforcementStep?: number;
+  /** Smaller probability drop applied when a green landing beat is missed (default: half of reinforcementStep, 0.04). */
+  greenMissStep?: number;
   /** Injectable RNG returning a value in [0, 1) for deterministic testing. */
   random?: () => number;
 }
@@ -64,6 +67,7 @@ export class CubeBrain {
   readonly maxGreenProbability: number;
   readonly initialGreenProbability: number;
   readonly reinforcementStep: number;
+  readonly greenMissStep: number;
   private readonly random: () => number;
 
   private greenProbability: number;
@@ -97,6 +101,15 @@ export class CubeBrain {
       rawStep !== undefined && Number.isFinite(rawStep) && rawStep >= 0
         ? clamp(rawStep, 0, 1)
         : DEFAULT_REINFORCEMENT_STEP;
+
+    const defaultMissStep = roundProbability(this.reinforcementStep / 2);
+    const rawMissStep = options.greenMissStep;
+    this.greenMissStep =
+      rawMissStep !== undefined &&
+      Number.isFinite(rawMissStep) &&
+      rawMissStep >= 0
+        ? clamp(rawMissStep, 0, 1)
+        : defaultMissStep;
 
     this.random = options.random ?? Math.random;
     this.greenProbability = this.initialGreenProbability;
@@ -148,6 +161,22 @@ export class CubeBrain {
       this.redReinforcements += 1;
     }
     this.lastReinforced = color;
+
+    return this.getState();
+  }
+
+  /**
+   * Applies a smaller downward nudge to green probability when a green landing
+   * beat is missed, clamped within the configured exploration bounds.
+   */
+  penalizeMissedGreen(): CubeBrainState {
+    this.greenProbability = roundProbability(
+      clamp(
+        this.greenProbability - this.greenMissStep,
+        this.minGreenProbability,
+        this.maxGreenProbability,
+      ),
+    );
 
     return this.getState();
   }

@@ -37,11 +37,20 @@ interface HitPulse {
   color: number;
 }
 
+type BrainPulseKind = ActiveBoxColor | 'warn';
+
+const BRAIN_PULSE_COLORS: Record<BrainPulseKind, number> = {
+  green: BOX_COLORS.green.stroke,
+  red: BOX_COLORS.red.stroke,
+  warn: 0xf59e0b,
+};
+
 interface BrainPulse {
   active: boolean;
   elapsed: number;
   duration: number;
-  color: ActiveBoxColor;
+  kind: BrainPulseKind;
+  intensity: number;
 }
 
 function formatOffsetMs(offsetMs: number): string {
@@ -273,7 +282,8 @@ async function bootstrap(): Promise<void> {
     active: false,
     elapsed: 0,
     duration: 0.35,
-    color: 'green',
+    kind: 'green',
+    intensity: 1,
   };
 
   let displayedGreenProb = engine.getBrainState().greenProbability;
@@ -284,16 +294,17 @@ async function bootstrap(): Promise<void> {
     hitPulse.color = color;
   };
 
-  const triggerBrainPulse = (color: ActiveBoxColor): void => {
+  const triggerBrainPulse = (kind: BrainPulseKind, intensity = 1): void => {
     brainPulse.active = true;
     brainPulse.elapsed = 0;
-    brainPulse.color = color;
+    brainPulse.kind = kind;
+    brainPulse.intensity = intensity;
   };
 
   const renderBrainMeter = (
     greenProb: number,
     pulseStrength: number,
-    pulseColor: ActiveBoxColor,
+    pulseKind: BrainPulseKind,
   ): void => {
     const halfW = brainMeterWidth / 2;
     const barY = 6;
@@ -344,9 +355,9 @@ async function bootstrap(): Promise<void> {
       brainBarGraphics.fill({ color: BOX_COLORS.green.fill, alpha: 0.9 });
     }
 
-    // Track outline (pulses in the reinforced color after an on-beat hit)
+    // Track outline (pulses in the reinforced color or warn tone on missed green)
     const strokeColor =
-      pulseStrength > 0 ? BOX_COLORS[pulseColor].stroke : 0x475569;
+      pulseStrength > 0 ? BRAIN_PULSE_COLORS[pulseKind] : 0x475569;
     const strokeWidth = pulseStrength > 0 ? 1.5 + pulseStrength * 1.5 : 1.5;
     brainBarGraphics
       .roundRect(
@@ -381,11 +392,9 @@ async function bootstrap(): Promise<void> {
     brainRedLabel.text = `${redPct}% RED`;
 
     const greenScale =
-      pulseStrength > 0 && pulseColor === 'green'
-        ? 1 + pulseStrength * 0.16
-        : 1;
+      pulseStrength > 0 && pulseKind === 'green' ? 1 + pulseStrength * 0.16 : 1;
     const redScale =
-      pulseStrength > 0 && pulseColor === 'red' ? 1 + pulseStrength * 0.16 : 1;
+      pulseStrength > 0 && pulseKind === 'red' ? 1 + pulseStrength * 0.16 : 1;
     brainGreenLabel.scale.set(greenScale);
     brainRedLabel.scale.set(redScale);
   };
@@ -535,7 +544,18 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Smoothly animate cube brain tendency meter and reinforcement pulse
+    // Detect missed green landings once their +120 ms window has elapsed
+    const missedBeat = engine.consumeMissedGreenBeat(nowSec);
+    if (missedBeat !== null) {
+      const greenPct = formatPercent(engine.getBrainState().greenProbability);
+      setFeedback(
+        `MISSED! Green box landed · GREEN dipped (${greenPct})`,
+        'miss',
+      );
+      triggerBrainPulse('warn', 0.65);
+    }
+
+    // Smoothly animate cube brain tendency meter and reinforcement/miss pulse
     const targetGreenProb = engine.getBrainState().greenProbability;
     const lerpFactor = Math.min(1, (ticker.deltaMS / 1000) * 14);
     displayedGreenProb += (targetGreenProb - displayedGreenProb) * lerpFactor;
@@ -550,16 +570,10 @@ async function bootstrap(): Promise<void> {
       if (t >= 1) {
         brainPulse.active = false;
       } else {
-        brainPulseStrength = 1 - t;
+        brainPulseStrength = (1 - t) * brainPulse.intensity;
       }
     }
-    renderBrainMeter(displayedGreenProb, brainPulseStrength, brainPulse.color);
-
-    // Detect missed green landings once their +120 ms window has elapsed
-    const missedBeat = engine.consumeMissedGreenBeat(nowSec);
-    if (missedBeat !== null) {
-      setFeedback('MISSED! Green box landed', 'miss');
-    }
+    renderBrainMeter(displayedGreenProb, brainPulseStrength, brainPulse.kind);
   });
 }
 
