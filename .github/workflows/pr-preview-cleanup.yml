@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: gh-pages-deploy
-      cancel-in-progress: false
+      queue: max
     steps:
       - name: Check if gh-pages branch exists
         id: check_branch

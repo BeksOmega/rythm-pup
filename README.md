@@ -31,8 +31,7 @@ npm run dev
 ```text
 src/
 ├── __tests__/
-│   └── layout.test.ts    # Vitest sanity tests for responsive stage layout
-├── layout.ts             # Pure responsive stage layout helper
+│   └── smoke.test.ts     # Minimal Vitest smoke test
 ├── main.ts               # Minimal PixiJS v8 canvas mount & resize handler
 └── styles.css            # Full-viewport dark canvas styling
 ```
@@ -51,13 +50,9 @@ Two workflows live in `.github/workflows/`:
 
 ### One-Time GitHub Repository Setup
 
-To enable GitHub Pages and PR preview deployments for `BeksOmega/rythm-pup`, configure these settings once in GitHub:
+To enable GitHub Pages for `BeksOmega/rythm-pup`, configure this setting once in GitHub:
 
-1. **Enable Workflow Write Permissions:**
-   - Go to **Settings → Actions → General → Workflow permissions**.
-   - Select **Read and write permissions** (so `GITHUB_TOKEN` can push to `gh-pages` and post/update PR comments).
-2. **Enable GitHub Pages from `gh-pages`:**
-   - Go to **Settings → Pages**.
-   - Under **Build and deployment → Source**, choose **Deploy from a branch**.
-   - Select branch **`gh-pages`** and folder **`/ (root)`**, then click **Save**.
-   - *(Note: The `gh-pages` branch is created automatically on the first successful deploy from a PR or push to `main`.)*
+- Go to **Settings → Pages**.
+- Under **Build and deployment → Source**, choose **Deploy from a branch**.
+- Select branch **`gh-pages`** and folder **`/ (root)`**, then click **Save**.
+- *(Note: The `gh-pages` branch is created automatically on the first successful deploy from a PR or push to `main`.)*
