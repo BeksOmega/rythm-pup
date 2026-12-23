@@ -12,15 +12,14 @@ export type HitOutcome =
   | 'wrong-color'
   | 'too-early'
   | 'too-late'
-  | 'duplicate'
-  | 'not-running';
+  | 'duplicate';
 
 export interface JudgmentResult {
   outcome: HitOutcome;
   /** Signed timing offset relative to the target landing beat in ms (negative = early, positive = late). */
-  offsetMs: number | null;
-  /** The odd landing beat index evaluated, if applicable. */
-  targetBeat: number | null;
+  offsetMs: number;
+  /** The odd landing beat index evaluated. */
+  targetBeat: number;
   /** The box color for the evaluated cycle. */
   boxColor: BoxColor;
   /** Updated cumulative score. */
@@ -147,20 +146,11 @@ export class RhythmGameEngine {
 
   /**
    * Evaluates a Spacebar press at `pressTimeSec` against the nearest landing (odd) beat.
+   * Must only be called while the engine is running.
    * Awards +1 if the cycle's box is green, press is within ±120 ms, and that beat
    * has not already been judged.
    */
   judgePress(pressTimeSec: number): JudgmentResult {
-    if (!this.clock.isRunning()) {
-      return {
-        outcome: 'not-running',
-        offsetMs: null,
-        targetBeat: null,
-        boxColor: 'neutral',
-        score: this.score,
-      };
-    }
-
     const beatFloat = this.clock.getBeatPosition(pressTimeSec);
     const targetBeat = findNearestLandingBeat(beatFloat);
     const targetTimeSec = this.clock.getTimeForBeat(targetBeat);

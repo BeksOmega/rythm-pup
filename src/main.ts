@@ -30,10 +30,7 @@ interface HitPulse {
   color: number;
 }
 
-function formatOffsetMs(offsetMs: number | null): string {
-  if (offsetMs === null) {
-    return '';
-  }
+function formatOffsetMs(offsetMs: number): string {
   const rounded = Math.round(offsetMs);
   const sign = rounded > 0 ? '+' : '';
   return `${sign}${rounded} ms`;
@@ -55,8 +52,6 @@ function formatJudgment(result: JudgmentResult): {
       return { text: `TOO LATE (${offset})`, tone: 'warn' };
     case 'duplicate':
       return { text: 'Already judged this beat', tone: 'neutral' };
-    case 'not-running':
-      return { text: 'Press Start to begin the metronome', tone: 'neutral' };
   }
 }
 
@@ -179,7 +174,7 @@ async function bootstrap(): Promise<void> {
     active: false,
     elapsed: 0,
     duration: 0.28,
-    color: 0x22c55e,
+    color: BOX_COLORS.green.fill,
   };
 
   const triggerHitPulse = (color: number): void => {
@@ -228,15 +223,12 @@ async function bootstrap(): Promise<void> {
 
   // Spacebar input handler
   window.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.code !== 'Space') {
+    if (event.code !== 'Space' || !engine.isRunning()) {
       return;
     }
 
-    if (engine.isRunning()) {
-      event.preventDefault();
-    }
-
-    if (event.repeat || !engine.isRunning()) {
+    event.preventDefault();
+    if (event.repeat) {
       return;
     }
 
@@ -247,9 +239,9 @@ async function bootstrap(): Promise<void> {
     setFeedback(feedback.text, feedback.tone);
 
     if (result.outcome === 'hit') {
-      triggerHitPulse(0x22c55e);
+      triggerHitPulse(BOX_COLORS.green.fill);
     } else if (result.outcome === 'wrong-color') {
-      triggerHitPulse(0xef4444);
+      triggerHitPulse(BOX_COLORS.red.fill);
     } else if (result.outcome === 'too-early' || result.outcome === 'too-late') {
       triggerHitPulse(0xf59e0b);
     }

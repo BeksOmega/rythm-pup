@@ -42,7 +42,7 @@ export class MetronomeAudio {
       await ctx.resume();
     }
 
-    this.stopScheduler();
+    this.stop();
 
     const startTimeSec = ctx.currentTime + START_LEAD_IN_SEC;
     this.nextBeatToSchedule = 0;
@@ -55,20 +55,15 @@ export class MetronomeAudio {
   }
 
   stop(): void {
-    this.stopScheduler();
-    this.nextBeatToSchedule = 0;
+    if (this.schedulerTimer !== null) {
+      window.clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
   }
 
   private ensureContext(): AudioContext {
     this.audioContext ??= new AudioContext();
     return this.audioContext;
-  }
-
-  private stopScheduler(): void {
-    if (this.schedulerTimer !== null) {
-      window.clearInterval(this.schedulerTimer);
-      this.schedulerTimer = null;
-    }
   }
 
   private scheduleAvailableBeats(): void {
