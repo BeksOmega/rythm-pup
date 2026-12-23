@@ -36,24 +36,21 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Full dependency audit summary
-        if: (success() || failure()) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         shell: bash
         run: |
-          set +e
-          AUDIT_OUTPUT=$(npm audit --audit-level=high 2>&1)
-          AUDIT_EXIT=$?
-          set -e
+          if AUDIT_OUTPUT=$(npm audit --audit-level=high 2>&1); then
+            STATUS="No high or critical vulnerabilities found."
+          else
+            STATUS="Audit reported vulnerabilities or failed to run. Review the output below."
+          fi
 
           echo "$AUDIT_OUTPUT"
 
           {
             echo "## Full Dependency Audit (\`npm audit --audit-level=high\`)"
             echo ""
-            if [[ "$AUDIT_EXIT" -eq 0 ]]; then
-              echo "Status: No high or critical vulnerabilities found across production and development dependencies."
-            else
-              echo "Status: Vulnerabilities detected (exit code \`${AUDIT_EXIT}\`). Review findings below."
-            fi
+            echo "Status: $STATUS"
             echo ""
             echo '```text'
             echo "$AUDIT_OUTPUT"

@@ -32,7 +32,7 @@ All four commands must exit with status `0`. When modifying `package.json` or `p
 npm audit --omit=dev --audit-level=high
 ```
 
-See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands. Dependency updates are automated weekly via `.github/dependabot.yml` (grouped for `npm` dev minor/patch updates and `github-actions`), and `.github/workflows/dependency-audit.yml` runs a blocking production audit on `main` pushes and lockfile PRs plus a weekly/manual full-tree audit summary.
+See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
 
