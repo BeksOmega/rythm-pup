@@ -1,0 +1,61 @@
+name: Dependency Audit
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: Audit Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Audit production dependencies (high & critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Full dependency audit summary
+        if: (success() || failure()) && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        shell: bash
+        run: |
+          set +e
+          AUDIT_OUTPUT=$(npm audit --audit-level=high 2>&1)
+          AUDIT_EXIT=$?
+          set -e
+
+          echo "$AUDIT_OUTPUT"
+
+          {
+            echo "## Full Dependency Audit (\`npm audit --audit-level=high\`)"
+            echo ""
+            if [[ "$AUDIT_EXIT" -eq 0 ]]; then
+              echo "Status: No high or critical vulnerabilities found across production and development dependencies."
+            else
+              echo "Status: Vulnerabilities detected (exit code \`${AUDIT_EXIT}\`). Review findings below."
+            fi
+            echo ""
+            echo '```text'
+            echo "$AUDIT_OUTPUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
