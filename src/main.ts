@@ -191,7 +191,6 @@ async function bootstrap(): Promise<void> {
   const updateControlsUi = (running: boolean): void => {
     toggleBtn.textContent = running ? 'Stop' : 'Start';
     toggleBtn.classList.toggle('is-running', running);
-    toggleBtn.setAttribute('aria-pressed', String(running));
   };
 
   const updateBpmReadout = (bpm: number): void => {

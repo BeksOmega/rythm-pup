@@ -79,21 +79,15 @@ export class MetronomeAudio {
     const now = this.audioContext.currentTime;
 
     // If the tab was backgrounded, skip stale beats instead of firing a burst.
-    const earliestTime = this.clock.getTimeForBeat(this.nextBeatToSchedule);
-    if (earliestTime < now - 0.05) {
-      this.nextBeatToSchedule = Math.max(
-        this.nextBeatToSchedule,
-        Math.ceil(this.clock.getBeatPosition(now)),
-      );
-    }
+    this.nextBeatToSchedule = Math.max(
+      this.nextBeatToSchedule,
+      Math.ceil(this.clock.getBeatPosition(now)),
+    );
 
     const horizon = now + SCHEDULE_AHEAD_SEC;
     while (this.clock.getTimeForBeat(this.nextBeatToSchedule) <= horizon) {
       const beatIndex = this.nextBeatToSchedule;
-      const beatTime = this.clock.getTimeForBeat(beatIndex);
-      if (beatTime >= now - 0.01) {
-        this.scheduleClick(beatTime, beatIndex % 2 === 0);
-      }
+      this.scheduleClick(this.clock.getTimeForBeat(beatIndex), beatIndex % 2 === 0);
       this.nextBeatToSchedule += 1;
     }
   }

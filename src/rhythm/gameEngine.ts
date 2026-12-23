@@ -167,18 +167,14 @@ export class RhythmGameEngine {
     const offsetMs = (pressTimeSec - targetTimeSec) * 1000;
     const cycleIndex = (targetBeat - 1) / 2;
 
-    // Only assign/read the cycle color once the jump beat (2 * cycleIndex) has begun.
-    const cycle = beatFloat >= cycleIndex * 2 ? this.getOrCreateCycle(cycleIndex) : null;
-    const boxColor: BoxColor = cycle ? cycle.color : 'neutral';
+    const cycle = this.getOrCreateCycle(cycleIndex);
 
     let outcome: HitOutcome;
-    if (cycle?.judged) {
+    if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
-      if (cycle) {
-        cycle.judged = true;
-      }
-      if (boxColor === 'green') {
+      cycle.judged = true;
+      if (cycle.color === 'green') {
         this.score += 1;
         outcome = 'hit';
       } else {
@@ -192,7 +188,7 @@ export class RhythmGameEngine {
       outcome,
       offsetMs,
       targetBeat,
-      boxColor,
+      boxColor: cycle.color,
       score: this.score,
     };
   }
@@ -207,16 +203,8 @@ export class RhythmGameEngine {
     }
 
     const beatFloat = this.clock.getBeatPosition(timeSec);
-    if (beatFloat < 1) {
-      return null;
-    }
-
-    const latestOddBeat =
-      Math.floor(beatFloat) % 2 === 1
-        ? Math.floor(beatFloat)
-        : Math.floor(beatFloat) - 1;
-
-    const cycleIndex = (latestOddBeat - 1) / 2;
+    const cycleIndex = Math.floor((beatFloat - 1) / 2);
+    const latestOddBeat = cycleIndex * 2 + 1;
     const cycle = this.findCycle(cycleIndex);
     if (!cycle || cycle.judged || cycle.missReported || cycle.color !== 'green') {
       return null;
