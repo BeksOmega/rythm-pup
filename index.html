@@ -16,6 +16,57 @@
   <body>
     <div id="app" aria-label="Rythm Pup stage"></div>
 
+    <div class="hud">
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="hud-title">Rythm Pup</span>
+          <span class="hud-subtitle">Grey-Box Rhythm Prototype</span>
+        </div>
+
+        <div class="hud-score-card" aria-live="polite">
+          <span class="hud-label">Score</span>
+          <span id="score-value" class="hud-score">0</span>
+        </div>
+      </header>
+
+      <div id="feedback-wrap" class="hud-feedback-wrap" aria-live="polite">
+        <div id="feedback-badge" class="feedback-badge feedback-neutral">
+          Press Start to begin the metronome
+        </div>
+      </div>
+
+      <footer id="hud-bottom" class="hud-bottom">
+        <div class="controls-bar">
+          <button
+            id="toggle-btn"
+            type="button"
+            class="btn-primary"
+          >
+            Start
+          </button>
+
+          <label class="bpm-control" for="bpm-slider">
+            <span class="hud-label">Tempo</span>
+            <input
+              id="bpm-slider"
+              type="range"
+              min="60"
+              max="180"
+              step="1"
+              value="110"
+            />
+            <span id="bpm-value" class="bpm-readout">110 BPM</span>
+          </label>
+        </div>
+
+        <p class="instructions">
+          Press <kbd>Space</kbd> on the beat when the
+          <span class="text-green">GREEN</span> box lands (&plusmn;120 ms) for
+          +1 point. Don&rsquo;t press on <span class="text-red">RED</span>!
+        </p>
+      </footer>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

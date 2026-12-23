@@ -1,0 +1,120 @@
+import type { BeatClock } from '../rhythm/beatClock';
+
+const LOOKAHEAD_INTERVAL_MS = 25;
+const SCHEDULE_AHEAD_SEC = 0.12;
+const START_LEAD_IN_SEC = 0.06;
+
+const JUMP_BEAT_FREQ_HZ = 880;
+const LANDING_BEAT_FREQ_HZ = 587.33; // D5
+
+/**
+ * Web Audio API lookahead metronome.
+ *
+ * Schedules crisp synthesized click pulses directly onto AudioContext.currentTime
+ * using the shared BeatClock so audio beats, PixiJS animation, and input judgment
+ * share a single drift-free clock.
+ */
+export class MetronomeAudio {
+  private readonly clock: BeatClock;
+  private audioContext: AudioContext | null = null;
+  private schedulerTimer: number | null = null;
+  private nextBeatToSchedule = 0;
+
+  constructor(clock: BeatClock) {
+    this.clock = clock;
+  }
+
+  /**
+   * Returns the current AudioContext time in seconds (0 if not initialized yet).
+   */
+  getCurrentTime(): number {
+    return this.audioContext ? this.audioContext.currentTime : 0;
+  }
+
+  /**
+   * Creates/resumes the AudioContext (must be called inside a user gesture),
+   * invokes `onClockStart` with the scheduled startTimeSec for beat 0, and
+   * starts lookahead scheduling.
+   */
+  async start(onClockStart: (startTimeSec: number) => void): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+
+    this.stop();
+
+    const startTimeSec = ctx.currentTime + START_LEAD_IN_SEC;
+    this.nextBeatToSchedule = 0;
+    onClockStart(startTimeSec);
+
+    this.scheduleAvailableBeats();
+    this.schedulerTimer = window.setInterval(() => {
+      this.scheduleAvailableBeats();
+    }, LOOKAHEAD_INTERVAL_MS);
+  }
+
+  stop(): void {
+    if (this.schedulerTimer !== null) {
+      window.clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+  }
+
+  private ensureContext(): AudioContext {
+    this.audioContext ??= new AudioContext();
+    return this.audioContext;
+  }
+
+  private scheduleAvailableBeats(): void {
+    if (!this.audioContext || !this.clock.isRunning()) {
+      return;
+    }
+
+    const now = this.audioContext.currentTime;
+
+    // If the tab was backgrounded, skip stale beats instead of firing a burst.
+    this.nextBeatToSchedule = Math.max(
+      this.nextBeatToSchedule,
+      Math.ceil(this.clock.getBeatPosition(now)),
+    );
+
+    const horizon = now + SCHEDULE_AHEAD_SEC;
+    while (this.clock.getTimeForBeat(this.nextBeatToSchedule) <= horizon) {
+      const beatIndex = this.nextBeatToSchedule;
+      this.scheduleClick(
+        this.clock.getTimeForBeat(beatIndex),
+        beatIndex % 2 === 0,
+      );
+      this.nextBeatToSchedule += 1;
+    }
+  }
+
+  private scheduleClick(timeSec: number, isJumpBeat: boolean): void {
+    if (!this.audioContext) {
+      return;
+    }
+
+    const osc = this.audioContext.createOscillator();
+    const gain = this.audioContext.createGain();
+
+    osc.type = isJumpBeat ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(
+      isJumpBeat ? JUMP_BEAT_FREQ_HZ : LANDING_BEAT_FREQ_HZ,
+      timeSec,
+    );
+
+    const peakGain = isJumpBeat ? 0.28 : 0.2;
+    const durationSec = 0.055;
+
+    gain.gain.setValueAtTime(0.0001, timeSec);
+    gain.gain.linearRampToValueAtTime(peakGain, timeSec + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, timeSec + durationSec);
+
+    osc.connect(gain);
+    gain.connect(this.audioContext.destination);
+
+    osc.start(timeSec);
+    osc.stop(timeSec + durationSec + 0.01);
+  }
+}

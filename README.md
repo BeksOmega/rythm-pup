@@ -35,9 +35,15 @@ npm run dev
 ```text
 src/
 ├── __tests__/
+│   ├── rhythm.test.ts    # Vitest unit tests for BeatClock and RhythmGameEngine
 │   └── smoke.test.ts     # Minimal Vitest smoke test
-├── main.ts               # Minimal PixiJS v8 canvas mount & resize handler
-└── styles.css            # Full-viewport dark canvas styling
+├── audio/
+│   └── metronome.ts      # Web Audio API lookahead metronome scheduler
+├── rhythm/
+│   ├── beatClock.ts      # Tempo-change-safe beat clock driven by AudioContext time
+│   └── gameEngine.ts     # Jump/rest alternation, cycle colors, and ±120 ms hit judgment
+├── main.ts               # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
+└── styles.css            # Full-viewport dark canvas and HUD overlay styling
 ```
 
 ## CI/CD & GitHub Pages PR Previews
