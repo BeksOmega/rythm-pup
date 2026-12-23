@@ -1,7 +1,8 @@
 export type ActiveBoxColor = 'green' | 'red';
 
+export const MIN_ALLOWED_GREEN_PROBABILITY = 0.5;
 export const DEFAULT_INITIAL_GREEN_PROBABILITY = 0.5;
-export const DEFAULT_MIN_GREEN_PROBABILITY = 0.1;
+export const DEFAULT_MIN_GREEN_PROBABILITY = MIN_ALLOWED_GREEN_PROBABILITY;
 export const DEFAULT_MAX_GREEN_PROBABILITY = 0.9;
 export const DEFAULT_REINFORCEMENT_STEP = 0.08;
 export const DEFAULT_GREEN_MISS_STEP = DEFAULT_REINFORCEMENT_STEP / 2;
@@ -9,7 +10,7 @@ export const DEFAULT_GREEN_MISS_STEP = DEFAULT_REINFORCEMENT_STEP / 2;
 export interface CubeBrainOptions {
   /** Starting probability of selecting green (default: 0.5). */
   initialGreenProbability?: number;
-  /** Lower bound on green probability so the cube always keeps exploring (default: 0.1). */
+  /** Lower bound on green probability, clamped to [0.5, 1] so red never exceeds 50% (default: 0.5). */
   minGreenProbability?: number;
   /** Upper bound on green probability so the cube always keeps exploring (default: 0.9). */
   maxGreenProbability?: number;
@@ -57,10 +58,13 @@ function sanitizeUnitNumber(
  *
  * Models simple dog-training reinforcement:
  * - Starts neutral (50% green / 50% red).
- * - Reinforcing green shifts future color selection toward green.
- * - Reinforcing red shifts future color selection toward red.
+ * - Reinforcing green shifts future color selection toward green (up to 90% by default).
+ * - Reinforcing red or missing green pulls future color selection back toward 50/50,
+ *   never letting red exceed 50% (green stays within [50%, 90%] by default,
+ *   red within [10%, 50%]).
  * - Probabilities remain clamped within [minGreenProbability, maxGreenProbability]
- *   so the cube always retains a small exploration chance and can be retrained.
+ *   (with minGreenProbability >= 0.5) so the cube always retains exploration and
+ *   never favors red above 50%.
  */
 export class CubeBrain {
   readonly minGreenProbability: number;
@@ -76,13 +80,21 @@ export class CubeBrain {
   private lastReinforced: ActiveBoxColor | null = null;
 
   constructor(options: CubeBrainOptions = {}) {
-    const rawMin = sanitizeUnitNumber(
-      options.minGreenProbability,
-      DEFAULT_MIN_GREEN_PROBABILITY,
+    const rawMin = clamp(
+      sanitizeUnitNumber(
+        options.minGreenProbability,
+        DEFAULT_MIN_GREEN_PROBABILITY,
+      ),
+      MIN_ALLOWED_GREEN_PROBABILITY,
+      1,
     );
-    const rawMax = sanitizeUnitNumber(
-      options.maxGreenProbability,
-      DEFAULT_MAX_GREEN_PROBABILITY,
+    const rawMax = clamp(
+      sanitizeUnitNumber(
+        options.maxGreenProbability,
+        DEFAULT_MAX_GREEN_PROBABILITY,
+      ),
+      MIN_ALLOWED_GREEN_PROBABILITY,
+      1,
     );
 
     this.minGreenProbability = Math.min(rawMin, rawMax);
