@@ -1,0 +1,4 @@
+set -eu
+
+npm run typecheck
+npx lint-staged
