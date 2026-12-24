@@ -6,7 +6,6 @@ export const DEFAULT_INITIAL_GREEN_PROBABILITY = 0.5;
 export const DEFAULT_GREEN_REINFORCEMENT_STEP = 0.06;
 export const DEFAULT_RED_REINFORCEMENT_STEP = 0.18;
 export const DEFAULT_GREEN_MISS_STEP = 0.04;
-export const DEFAULT_REINFORCEMENT_STEP = DEFAULT_GREEN_REINFORCEMENT_STEP;
 
 export interface CubeBrainOptions {
   /** Starting probability of selecting green (default: 0.5). */
@@ -15,8 +14,6 @@ export interface CubeBrainOptions {
   greenReinforcementStep?: number;
   /** Probability drop from green applied per on-beat red hit (default: 0.18). */
   redReinforcementStep?: number;
-  /** Optional symmetric fallback shift applied when green/red reinforcement steps are not individually specified. */
-  reinforcementStep?: number;
   /** Smaller probability drop applied when a green landing beat is missed (default: 0.04). */
   greenMissStep?: number;
   /** Injectable RNG returning a value in [0, 1) for deterministic testing. */
@@ -52,7 +49,6 @@ export class CubeBrain {
   readonly initialGreenProbability: number;
   readonly greenReinforcementStep: number;
   readonly redReinforcementStep: number;
-  readonly reinforcementStep: number;
   readonly greenMissStep: number;
   private readonly random: () => number;
 
@@ -62,19 +58,10 @@ export class CubeBrain {
     this.initialGreenProbability =
       options.initialGreenProbability ?? DEFAULT_INITIAL_GREEN_PROBABILITY;
     this.greenReinforcementStep =
-      options.greenReinforcementStep ??
-      options.reinforcementStep ??
-      DEFAULT_GREEN_REINFORCEMENT_STEP;
+      options.greenReinforcementStep ?? DEFAULT_GREEN_REINFORCEMENT_STEP;
     this.redReinforcementStep =
-      options.redReinforcementStep ??
-      options.reinforcementStep ??
-      DEFAULT_RED_REINFORCEMENT_STEP;
-    this.reinforcementStep = this.greenReinforcementStep;
-    this.greenMissStep =
-      options.greenMissStep ??
-      (options.reinforcementStep !== undefined
-        ? options.reinforcementStep / 2
-        : DEFAULT_GREEN_MISS_STEP);
+      options.redReinforcementStep ?? DEFAULT_RED_REINFORCEMENT_STEP;
+    this.greenMissStep = options.greenMissStep ?? DEFAULT_GREEN_MISS_STEP;
     this.random = options.random ?? Math.random;
     this.greenProbability = this.initialGreenProbability;
   }

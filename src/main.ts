@@ -12,6 +12,8 @@ import {
   type RunStats,
   type StreakState,
 } from './rhythm/gameEngine';
+import { DANGER_ZONE_THRESHOLD } from './rhythm/telemetry';
+import { getRequiredElement } from './ui/dom';
 import { initTelemetryPanel } from './ui/telemetryPanel';
 import { initTunerPanel, isTextEntryFocused } from './ui/tunerPanel';
 
@@ -121,14 +123,6 @@ function formatJudgment(result: JudgmentResult): {
     case 'duplicate':
       return { text: 'Already judged this beat', tone: 'neutral' };
   }
-}
-
-function getRequiredElement<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
-    throw new Error(`Missing required DOM element #${id}`);
-  }
-  return el as T;
 }
 
 async function bootstrap(): Promise<void> {
@@ -482,7 +476,7 @@ async function bootstrap(): Promise<void> {
       track.setAttribute('aria-valuenow', String(streak.value));
     }
 
-    const isDanger = streak.normalized <= 0.25;
+    const isDanger = streak.normalized <= DANGER_ZONE_THRESHOLD;
     const isCaution = !isDanger && streak.normalized < 0.5;
     streakBarFill.classList.toggle('is-healthy', !isDanger && !isCaution);
     streakBarFill.classList.toggle('is-caution', isCaution);
@@ -649,7 +643,8 @@ async function bootstrap(): Promise<void> {
 
     if (
       engine.getStatus() === 'dead' &&
-      (event.code === 'Space' || event.code === 'KeyR')
+      (event.code === 'Space' ||
+        (event.code === 'KeyR' && !event.ctrlKey && !event.metaKey))
     ) {
       event.preventDefault();
       if (

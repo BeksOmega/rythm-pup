@@ -320,7 +320,10 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.2, 0.55]),
-      brainOptions: { reinforcementStep: 0.1 },
+      brainOptions: {
+        greenReinforcementStep: 0.1,
+        redReinforcementStep: 0.1,
+      },
     });
     engine.start(0);
 
@@ -345,7 +348,10 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.2, 0.8, 0.55]),
-      brainOptions: { reinforcementStep: 0.1 },
+      brainOptions: {
+        greenReinforcementStep: 0.1,
+        redReinforcementStep: 0.1,
+      },
     });
     engine.start(0);
 
@@ -384,7 +390,11 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: () => 0.1, // always green
-      brainOptions: { reinforcementStep: 0.1, greenMissStep: 0.04 },
+      brainOptions: {
+        greenReinforcementStep: 0.1,
+        redReinforcementStep: 0.1,
+        greenMissStep: 0.04,
+      },
     });
     engine.start(0);
 
@@ -433,7 +443,8 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       random: createSequenceRandom([0.9, 0.0, 0.0, 0.0, 0.0]),
       brainOptions: {
         initialGreenProbability: 0.6,
-        reinforcementStep: 0.1,
+        greenReinforcementStep: 0.1,
+        redReinforcementStep: 0.1,
         greenMissStep: 0.06,
       },
     });
@@ -466,7 +477,10 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: () => 0.1,
-      brainOptions: { reinforcementStep: 0.1 },
+      brainOptions: {
+        greenReinforcementStep: 0.1,
+        redReinforcementStep: 0.1,
+      },
     });
     engine.start(0);
 

@@ -1,4 +1,5 @@
 import type { BpmRampIntervalUnit, GameTuningConfig } from '../rhythm/tuning';
+import { getRequiredElement } from './dom';
 
 export interface TunerPanelCallbacks {
   getTuning: () => GameTuningConfig;
@@ -10,7 +11,6 @@ export interface TunerPanelCallbacks {
 export interface TunerPanelController {
   open: () => void;
   close: () => void;
-  toggle: () => void;
   isOpen: () => boolean;
   syncFromTuning: (tuning: GameTuningConfig) => void;
 }
@@ -33,14 +33,6 @@ interface NumericBinding {
   key: NumericTuningKey;
   rangeEl: HTMLInputElement;
   numberEl: HTMLInputElement;
-}
-
-function getRequiredElement<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
-    throw new Error(`Missing required tuner DOM element #${id}`);
-  }
-  return el as T;
 }
 
 /**
@@ -260,7 +252,7 @@ export function initTunerPanel(
     });
 
     binding.numberEl.addEventListener('change', () => {
-      const parsed = Number(binding.numberEl.value);
+      const parsed = binding.numberEl.valueAsNumber;
       const updated = Number.isFinite(parsed)
         ? callbacks.onUpdate({ [binding.key]: parsed })
         : callbacks.getTuning();
@@ -280,7 +272,6 @@ export function initTunerPanel(
   return {
     open: () => setOpen(true),
     close: () => setOpen(false),
-    toggle: () => setOpen(!openState),
     isOpen: () => openState,
     syncFromTuning,
   };

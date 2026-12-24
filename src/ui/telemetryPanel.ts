@@ -6,6 +6,7 @@ import type {
   TelemetrySnapshot,
 } from '../rhythm/telemetry';
 import type { GameTuningConfig } from '../rhythm/tuning';
+import { getRequiredElement } from './dom';
 
 export interface TelemetryPanelCallbacks {
   getTelemetry: () => TelemetrySnapshot;
@@ -18,17 +19,8 @@ export interface TelemetryPanelCallbacks {
 export interface TelemetryPanelController {
   open: () => void;
   close: () => void;
-  toggle: () => void;
   isOpen: () => boolean;
   render: () => void;
-}
-
-function getRequiredElement<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
-    throw new Error(`Missing required telemetry DOM element #${id}`);
-  }
-  return el as T;
 }
 
 function formatRate(rate: number | null): string {
@@ -464,7 +456,6 @@ export function initTelemetryPanel(
   return {
     open: () => setOpen(true),
     close: () => setOpen(false),
-    toggle: () => setOpen(!openState),
     isOpen: () => openState,
     render,
   };

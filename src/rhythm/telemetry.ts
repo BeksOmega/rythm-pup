@@ -13,15 +13,14 @@ export interface BpmBandDefinition {
   id: BpmBandId;
   label: string;
   minBpm: number;
-  maxBpm: number | null;
 }
 
 export const BPM_BAND_DEFINITIONS: readonly BpmBandDefinition[] = [
-  { id: 'lt80', label: '<80', minBpm: 0, maxBpm: 79 },
-  { id: '80-99', label: '80–99', minBpm: 80, maxBpm: 99 },
-  { id: '100-119', label: '100–119', minBpm: 100, maxBpm: 119 },
-  { id: '120-139', label: '120–139', minBpm: 120, maxBpm: 139 },
-  { id: '140+', label: '140+', minBpm: 140, maxBpm: null },
+  { id: 'lt80', label: '<80', minBpm: 0 },
+  { id: '80-99', label: '80–99', minBpm: 80 },
+  { id: '100-119', label: '100–119', minBpm: 100 },
+  { id: '120-139', label: '120–139', minBpm: 120 },
+  { id: '140+', label: '140+', minBpm: 140 },
 ] as const;
 
 export interface BpmBandStats {
@@ -135,19 +134,13 @@ interface MutableBpmBand {
 }
 
 export function getBpmBandId(bpm: number): BpmBandId {
-  if (bpm < 80) {
-    return 'lt80';
+  for (let i = BPM_BAND_DEFINITIONS.length - 1; i >= 0; i -= 1) {
+    const def = BPM_BAND_DEFINITIONS[i];
+    if (def && bpm >= def.minBpm) {
+      return def.id;
+    }
   }
-  if (bpm < 100) {
-    return '80-99';
-  }
-  if (bpm < 120) {
-    return '100-119';
-  }
-  if (bpm < 140) {
-    return '120-139';
-  }
-  return '140+';
+  return BPM_BAND_DEFINITIONS[0]?.id ?? 'lt80';
 }
 
 function roundTo(value: number, decimals: number): number {
@@ -533,7 +526,6 @@ export class RunTelemetryTracker {
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
-  removeItem(key: string): void;
 }
 
 function getDefaultStorage(): StorageLike | null {

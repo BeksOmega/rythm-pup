@@ -121,8 +121,7 @@ interface CycleState {
   index: number;
   color: ActiveBoxColor;
   judged: boolean;
-  missReported: boolean;
-  avoidReported: boolean;
+  resolved: boolean;
 }
 
 export interface RhythmGameOptions {
@@ -174,17 +173,7 @@ export class RhythmGameEngine {
   private finalStats: RunStats | null = null;
 
   constructor(options: RhythmGameOptions = {}) {
-    const initialTuning: Partial<GameTuningConfig> = {
-      ...options.tuning,
-    };
-    if (
-      options.initialBpm !== undefined &&
-      initialTuning.startingBpm === undefined
-    ) {
-      initialTuning.startingBpm = options.initialBpm;
-    }
-
-    this.tuning = sanitizeGameTuning(initialTuning, {
+    this.tuning = sanitizeGameTuning(options.tuning, {
       ...DEFAULT_GAME_TUNING,
       startingBpm: options.initialBpm ?? DEFAULT_BPM,
     });
@@ -374,36 +363,27 @@ export class RhythmGameEngine {
    */
   update(timeSec: number): EngineTickResult {
     const previousBpm = this.clock.getBpm();
+    const buildResult = (
+      overrides: Partial<EngineTickResult> = {},
+    ): EngineTickResult => ({
+      bpmChanged: false,
+      previousBpm,
+      currentBpm: this.clock.getBpm(),
+      missedGreenBeat: null,
+      avoidedRedBeat: null,
+      avoidedRedDelta: 0,
+      streak: this.streakTracker.getState(),
+      status: this.status,
+      justDied: false,
+      stats: this.getRunStats(timeSec),
+      ...overrides,
+    });
 
-    if (!this.isRunning()) {
-      return {
-        bpmChanged: false,
-        previousBpm,
-        currentBpm: previousBpm,
-        missedGreenBeat: null,
-        avoidedRedBeat: null,
-        avoidedRedDelta: 0,
-        streak: this.streakTracker.getState(),
-        status: this.status,
-        justDied: false,
-        stats: this.getRunStats(timeSec),
-      };
-    }
-
-    const beatFloat = this.clock.getBeatPosition(timeSec);
-    if (beatFloat < 0) {
-      return {
-        bpmChanged: false,
-        previousBpm,
-        currentBpm: previousBpm,
-        missedGreenBeat: null,
-        avoidedRedBeat: null,
-        avoidedRedDelta: 0,
-        streak: this.streakTracker.getState(),
-        status: this.status,
-        justDied: false,
-        stats: this.getRunStats(timeSec),
-      };
+    const beatFloat = this.isRunning()
+      ? this.clock.getBeatPosition(timeSec)
+      : -1;
+    if (!this.isRunning() || beatFloat < 0) {
+      return buildResult();
     }
 
     // Ensure the current cycle exists even when update() is called without getVisualState()
@@ -417,18 +397,7 @@ export class RhythmGameEngine {
 
     const missedGreenBeat = this.consumeMissedGreenBeat(timeSec);
     if (this.status === 'dead') {
-      return {
-        bpmChanged: false,
-        previousBpm,
-        currentBpm: this.clock.getBpm(),
-        missedGreenBeat,
-        avoidedRedBeat: null,
-        avoidedRedDelta: 0,
-        streak: this.streakTracker.getState(),
-        status: this.status,
-        justDied: true,
-        stats: this.getRunStats(timeSec),
-      };
+      return buildResult({ missedGreenBeat, justDied: true });
     }
 
     const avoidedRed = this.consumeAvoidedRedBeat(timeSec);
@@ -452,18 +421,12 @@ export class RhythmGameEngine {
       }
     }
 
-    return {
+    return buildResult({
       bpmChanged,
-      previousBpm,
-      currentBpm: this.clock.getBpm(),
       missedGreenBeat,
       avoidedRedBeat: avoidedRed?.beat ?? null,
       avoidedRedDelta: avoidedRed?.delta ?? 0,
-      streak: this.streakTracker.getState(),
-      status: this.status,
-      justDied: false,
-      stats: this.getRunStats(timeSec),
-    };
+    });
   }
 
   /**
@@ -579,43 +542,24 @@ export class RhythmGameEngine {
    * streak penalty, returning the missed beat index at most once per beat.
    */
   consumeMissedGreenBeat(timeSec: number): number | null {
-    if (!this.isRunning()) {
+    const expired = this.consumeExpiredCycle(timeSec, 'green');
+    if (!expired) {
       return null;
     }
 
-    const beatFloat = this.clock.getBeatPosition(timeSec);
-    const cycleIndex = Math.floor((beatFloat - 1) / 2);
-    const latestOddBeat = cycleIndex * 2 + 1;
-    const cycle = this.findCycle(cycleIndex);
-    if (
-      !cycle ||
-      cycle.judged ||
-      cycle.missReported ||
-      cycle.color !== 'green'
-    ) {
-      return null;
+    this.brain.penalizeMissedGreen();
+    const res = this.streakTracker.recordMissedGreen();
+    this.telemetry.recordMissedGreen({
+      bpm: this.clock.getBpm(),
+      streakDelta: res.delta,
+      streakNormalized: res.state.normalized,
+      timeSec,
+      beatsElapsed: Math.max(0, expired.beatFloat),
+    });
+    if (res.state.isDead) {
+      this.triggerDeath('missed-green', timeSec);
     }
-
-    const targetTimeSec = this.clock.getTimeForBeat(latestOddBeat);
-    const elapsedMs = (timeSec - targetTimeSec) * 1000;
-    if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
-      cycle.missReported = true;
-      this.brain.penalizeMissedGreen();
-      const res = this.streakTracker.recordMissedGreen();
-      this.telemetry.recordMissedGreen({
-        bpm: this.clock.getBpm(),
-        streakDelta: res.delta,
-        streakNormalized: res.state.normalized,
-        timeSec,
-        beatsElapsed: Math.max(0, beatFloat),
-      });
-      if (res.state.isDead) {
-        this.triggerDeath('missed-green', timeSec);
-      }
-      return latestOddBeat;
-    }
-
-    return null;
+    return expired.beat;
   }
 
   /**
@@ -625,6 +569,26 @@ export class RhythmGameEngine {
   private consumeAvoidedRedBeat(
     timeSec: number,
   ): { beat: number; delta: number } | null {
+    const expired = this.consumeExpiredCycle(timeSec, 'red');
+    if (!expired) {
+      return null;
+    }
+
+    const res = this.streakTracker.recordRedAvoid();
+    this.telemetry.recordAvoidedRed({
+      bpm: this.clock.getBpm(),
+      streakDelta: res.delta,
+      streakNormalized: res.state.normalized,
+      timeSec,
+      beatsElapsed: Math.max(0, expired.beatFloat),
+    });
+    return { beat: expired.beat, delta: res.delta };
+  }
+
+  private consumeExpiredCycle(
+    timeSec: number,
+    color: ActiveBoxColor,
+  ): { beat: number; beatFloat: number } | null {
     if (!this.isRunning()) {
       return null;
     }
@@ -633,28 +597,15 @@ export class RhythmGameEngine {
     const cycleIndex = Math.floor((beatFloat - 1) / 2);
     const latestOddBeat = cycleIndex * 2 + 1;
     const cycle = this.findCycle(cycleIndex);
-    if (
-      !cycle ||
-      cycle.judged ||
-      cycle.avoidReported ||
-      cycle.color !== 'red'
-    ) {
+    if (!cycle || cycle.judged || cycle.resolved || cycle.color !== color) {
       return null;
     }
 
     const targetTimeSec = this.clock.getTimeForBeat(latestOddBeat);
     const elapsedMs = (timeSec - targetTimeSec) * 1000;
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
-      cycle.avoidReported = true;
-      const res = this.streakTracker.recordRedAvoid();
-      this.telemetry.recordAvoidedRed({
-        bpm: this.clock.getBpm(),
-        streakDelta: res.delta,
-        streakNormalized: res.state.normalized,
-        timeSec,
-        beatsElapsed: Math.max(0, beatFloat),
-      });
-      return { beat: latestOddBeat, delta: res.delta };
+      cycle.resolved = true;
+      return { beat: latestOddBeat, beatFloat };
     }
 
     return null;
@@ -708,8 +659,7 @@ export class RhythmGameEngine {
       index: cycleIndex,
       color: this.brain.chooseColor(),
       judged: false,
-      missReported: false,
-      avoidReported: false,
+      resolved: false,
     };
     this.telemetry.recordBoxSpawn(next.color);
     this.previousCycle = this.currentCycle;

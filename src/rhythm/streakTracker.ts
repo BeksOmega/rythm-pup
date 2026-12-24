@@ -64,10 +64,6 @@ export class StreakTracker {
     this.isDead = this.value <= this.config.deathThreshold;
   }
 
-  getConfig(): StreakConfig {
-    return { ...this.config };
-  }
-
   getState(): StreakState {
     const span = Math.max(
       1,
@@ -101,20 +97,7 @@ export class StreakTracker {
   }
 
   updateConfig(partial: Partial<StreakConfig>): StreakState {
-    const merged = sanitizeGameTuning(
-      { ...this.config, ...partial },
-      DEFAULT_GAME_TUNING,
-    );
-    this.config = {
-      startingStreak: merged.startingStreak,
-      maxStreak: merged.maxStreak,
-      deathThreshold: merged.deathThreshold,
-      greenHitGain: merged.greenHitGain,
-      redAvoidGain: merged.redAvoidGain,
-      missedGreenPenalty: merged.missedGreenPenalty,
-      redHitPenalty: merged.redHitPenalty,
-      offBeatPenalty: merged.offBeatPenalty,
-    };
+    this.config = extractStreakConfig({ ...this.config, ...partial });
     this.value = Math.min(
       this.config.maxStreak,
       Math.max(this.config.deathThreshold, this.value),

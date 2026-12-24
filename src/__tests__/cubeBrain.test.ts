@@ -171,7 +171,7 @@ describe('CubeBrain', () => {
     });
   });
 
-  it('supports explicit step overrides and legacy symmetric reinforcementStep fallback', () => {
+  it('supports explicit step overrides', () => {
     const customAsymmetricBrain = new CubeBrain({
       initialGreenProbability: 0.7,
       greenReinforcementStep: 0.05,
@@ -188,10 +188,5 @@ describe('CubeBrain', () => {
     expect(customAsymmetricBrain.getState().greenProbability).toBe(0.6);
     customAsymmetricBrain.penalizeMissedGreen();
     expect(customAsymmetricBrain.getState().greenProbability).toBe(0.58);
-
-    const legacySymmetricBrain = new CubeBrain({ reinforcementStep: 0.1 });
-    expect(legacySymmetricBrain.greenReinforcementStep).toBe(0.1);
-    expect(legacySymmetricBrain.redReinforcementStep).toBe(0.1);
-    expect(legacySymmetricBrain.greenMissStep).toBe(0.05);
   });
 });
