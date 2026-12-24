@@ -1,4 +1,4 @@
-import{D as e,E as t,Et as n,G as r,I as i,dt as a,k as o,xt as s}from"./index-BBg0UFsS.js";var c={name:`local-uniform-bit`,vertex:{header:`
+import{D as e,E as t,Et as n,G as r,I as i,dt as a,k as o,xt as s}from"./index-BMB84HLe.js";var c={name:`local-uniform-bit`,vertex:{header:`
 
             struct LocalUniforms {
                 uTransformMatrix:mat3x3<f32>,
@@ -193,4 +193,4 @@ import{D as e,E as t,Et as n,G as r,I as i,dt as a,k as o,xt as s}from"./index-B
         data[offset + 2] = v[2];
         data[offset + 3] = v[3];
     `},S=class extends n{constructor({buffer:e,offset:t,size:n,watch:r=!0}){super(),this.uid=s(`buffer`),this._resourceType=`bufferResource`,this._resourceId=s(`resource`),this._bufferResource=!0,this.destroyed=!1,this.buffer=e,this.offset=t|0,this.size=n,this.watch=r,r&&this.buffer.on(`change`,this.onBufferChange,this)}get _gcLastUsed(){return this.buffer?._gcLastUsed??-1}set _gcLastUsed(e){this.buffer&&(this.buffer._gcLastUsed=e)}onBufferChange(){this._resourceId=s(`resource`),this.emit(`change`,this)}destroy(e=!1){this.destroyed=!0,e&&this.buffer.destroy(),this.emit(`change`,this),this.watch&&this.buffer.off(`change`,this.onBufferChange,this),this.buffer=null,this.removeAllListeners()}};function C(e,t,n,r,i,a){let o=n*r,s=Math.max(0,e),c=0;for(t=Math.min(t,o*i);s<t;){let e=a[c++],i=t-s;e.x=s%n,e.y=Math.floor(s/n)%r,e.z=Math.floor(s/o),e.width=n,e.height=1,e.depthOrArrayLayers=1,e.x>0||i<n?e.width=Math.min(n-e.x,i):e.y>0||i<o?e.height=Math.min(r-e.y,Math.floor(i/n)):(e.height=r,e.depthOrArrayLayers=Math.floor(i/o)),s+=e.width*e.height*e.depthOrArrayLayers}return c}export{v as a,h as c,f as d,c as f,x as i,p as l,l as m,S as n,_ as o,u as p,b as r,g as s,C as t,d as u};
-//# sourceMappingURL=getTexelRangeBoxes-DxOWJ4rt.js.map
+//# sourceMappingURL=getTexelRangeBoxes-DGY5xvU0.js.map
