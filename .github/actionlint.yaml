@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/{ci,pr-preview-cleanup}.yml:
+    ignore:
+      # Official actionlint v1.7.12 does not yet recognize concurrency.queue (rhysd/actionlint#657).
+      - '^unexpected key "queue" for "concurrency" section\.'
