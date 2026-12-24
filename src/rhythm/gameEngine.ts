@@ -14,7 +14,7 @@ const WINDOW_EPSILON_MS = 1e-6;
 
 export type BoxColor = 'neutral' | ActiveBoxColor;
 
-export type HitOutcome =
+type HitOutcome =
   'hit' | 'wrong-color' | 'too-early' | 'too-late' | 'duplicate';
 
 export interface JudgmentResult {
