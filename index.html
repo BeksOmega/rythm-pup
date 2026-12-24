@@ -12,8 +12,8 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131722'/%3E%3Crect x='7' y='11' width='18' height='14' rx='4' fill='%23e2e8f0'/%3E%3Crect x='9' y='6' width='5' height='7' rx='2' fill='%2394a3b8'/%3E%3Crect x='18' y='6' width='5' height='7' rx='2' fill='%2394a3b8'/%3E%3Ccircle cx='20' cy='16' r='1.8' fill='%230f172a'/%3E%3C/svg%3E"
     />
     <title>Rythm Pup</title>
-    <script type="module" crossorigin src="/rythm-pup/assets/index-D7T2hXBd.js"></script>
-    <link rel="stylesheet" crossorigin href="/rythm-pup/assets/index-CfZbJSGM.css">
+    <script type="module" crossorigin src="/rythm-pup/assets/index-CN5A0QuZ.js"></script>
+    <link rel="stylesheet" crossorigin href="/rythm-pup/assets/index-eILH9-P8.css">
   </head>
   <body>
     <div id="app" aria-label="Rythm Pup stage"></div>
@@ -25,9 +25,32 @@
           <span class="hud-subtitle">Grey-Box Rhythm Prototype</span>
         </div>
 
-        <div class="hud-score-card" aria-live="polite">
-          <span class="hud-label">Score</span>
-          <span id="score-value" class="hud-score">0</span>
+        <div class="hud-stats-group">
+          <div id="hud-bpm-card" class="hud-stat-card hud-bpm-card" aria-live="polite">
+            <div class="hud-stat-head">
+              <span class="hud-label">BPM</span>
+              <span id="hud-bpm-ramp-tag" class="hud-pill">+5 / 8b</span>
+            </div>
+            <span id="hud-bpm-value" class="hud-stat-number">80</span>
+          </div>
+
+          <div id="hud-streak-card" class="hud-stat-card hud-streak-card" aria-live="polite">
+            <div class="hud-stat-head">
+              <span class="hud-label">Streak</span>
+              <span id="streak-combo" class="hud-combo">0x combo</span>
+            </div>
+            <div class="streak-value-row">
+              <span id="streak-value" class="streak-number">50 / 100</span>
+            </div>
+            <div class="streak-bar-track" role="progressbar" aria-label="Streak meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <div id="streak-bar-fill" class="streak-bar-fill is-healthy" style="width: 50%"></div>
+            </div>
+          </div>
+
+          <div class="hud-score-card" aria-live="polite">
+            <span class="hud-label">Score</span>
+            <span id="score-value" class="hud-score">0</span>
+          </div>
         </div>
       </header>
 
@@ -67,16 +90,647 @@
             />
             <span id="bpm-value" class="bpm-readout">80 BPM</span>
           </label>
+
+          <button
+            id="telemetry-toggle-btn"
+            type="button"
+            class="btn-secondary btn-tuner"
+            aria-expanded="false"
+            aria-controls="telemetry-panel"
+          >
+            Telemetry
+          </button>
+
+          <button
+            id="tuner-toggle-btn"
+            type="button"
+            class="btn-secondary btn-tuner"
+            aria-expanded="false"
+            aria-controls="tuner-panel"
+          >
+            Tuners
+          </button>
         </div>
 
         <p class="instructions">
           Press <kbd>Space</kbd> on the beat when the
-          <span class="text-green">GREEN</span> box lands (&plusmn;120 ms) for
-          +1 point. Green hits teach the cube to pick
-          <span class="text-green">GREEN</span> more often; pressing on
-          <span class="text-red">RED</span> undoes that training!
+          <span class="text-green">GREEN</span> box lands (&plusmn;120 ms).
+          Keep your streak above the death threshold as the BPM speeds up!
         </p>
       </footer>
+    </div>
+
+    <aside
+      id="telemetry-panel"
+      class="telemetry-panel"
+      aria-label="Run Telemetry"
+      aria-hidden="true"
+    >
+      <div class="tuner-header">
+        <div class="tuner-title-group">
+          <h2 class="tuner-title">Run Telemetry</h2>
+          <span class="tuner-subtitle">Live accuracy, timing &amp; history</span>
+        </div>
+        <div class="tuner-header-actions">
+          <button
+            id="telemetry-copy-json-btn"
+            type="button"
+            class="btn-secondary btn-compact"
+          >
+            Copy JSON
+          </button>
+          <button
+            id="telemetry-close-btn"
+            type="button"
+            class="btn-icon"
+            aria-label="Close telemetry panel"
+          >
+            &times;
+          </button>
+        </div>
+      </div>
+
+      <div class="telemetry-body">
+        <div class="telemetry-kpi-grid">
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Green Hit %</span>
+            <span id="tel-kpi-green" class="telemetry-kpi-value tel-green">&mdash;</span>
+            <span id="tel-kpi-green-sub" class="telemetry-kpi-sub">0/0 green</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Red Avoid %</span>
+            <span id="tel-kpi-red" class="telemetry-kpi-value tel-red">&mdash;</span>
+            <span id="tel-kpi-red-sub" class="telemetry-kpi-sub">0/0 red</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Mean Offset</span>
+            <span id="tel-kpi-offset" class="telemetry-kpi-value">&mdash;</span>
+            <span id="tel-kpi-offset-sub" class="telemetry-kpi-sub">No hits yet</span>
+          </div>
+          <div class="telemetry-kpi-card">
+            <span class="telemetry-kpi-label">Net &Delta; / 10b</span>
+            <span id="tel-kpi-net-delta" class="telemetry-kpi-value">&mdash;</span>
+            <span id="tel-kpi-net-delta-sub" class="telemetry-kpi-sub">Off-beat &mdash;</span>
+          </div>
+        </div>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Action &amp; Mistake Breakdown</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Green Beats</span>
+              <span id="tel-green-detail" class="tel-row-value tel-green">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Red Beats</span>
+              <span id="tel-red-detail" class="tel-row-value tel-red">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Off-Beat Presses</span>
+              <span id="tel-offbeat-detail" class="tel-row-value tel-amber">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Net Streak &Delta;</span>
+              <span id="tel-net-delta-detail" class="tel-row-value">&mdash;</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Timing Accuracy (ms)</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Mean Offset</span>
+              <span id="tel-mean-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Spread (Std Dev)</span>
+              <span id="tel-stddev-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">P90 |Offset|</span>
+              <span id="tel-p90-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Last Hit Offset</span>
+              <span id="tel-last-offset" class="tel-row-value">&mdash;</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Judged Samples</span>
+              <span id="tel-timing-samples" class="tel-row-value">0</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">BPM-Bucketed Performance</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-pill-row">
+              <div class="tel-callout-pill">
+                <span class="tel-callout-label">1st Miss BPM</span>
+                <span id="tel-bpm-first-miss" class="tel-callout-value">&mdash;</span>
+              </div>
+              <div class="tel-callout-pill">
+                <span class="tel-callout-label">Death BPM</span>
+                <span id="tel-bpm-death" class="tel-callout-value">&mdash;</span>
+              </div>
+            </div>
+            <table class="tel-table">
+              <thead>
+                <tr>
+                  <th>BPM</th>
+                  <th class="tel-num">Beats</th>
+                  <th class="tel-num">Green</th>
+                  <th class="tel-num">Red</th>
+                </tr>
+              </thead>
+              <tbody id="tel-bpm-bands-body"></tbody>
+            </table>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Streak &amp; Recovery</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-row">
+              <span class="tel-row-label">Danger Zone (&le;25%)</span>
+              <span id="tel-danger-pct" class="tel-row-value tel-red">0% (0.0s)</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Danger Drops</span>
+              <span id="tel-danger-drops" class="tel-row-value">0</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Recoveries (&gt;50%)</span>
+              <span id="tel-recoveries" class="tel-row-value tel-green">0</span>
+            </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Death Cause</span>
+              <span id="tel-death-cause" class="tel-row-value">&mdash;</span>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Cube Brain Context</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-brain-block">
+              <div class="tel-row">
+                <span class="tel-row-label">Brain Prob</span>
+                <span id="tel-brain-prob-text" class="tel-row-value">G 50% / R 50%</span>
+              </div>
+              <div class="tel-split-bar">
+                <div id="tel-brain-prob-bar" class="tel-split-bar-green" style="width: 50%"></div>
+              </div>
+            </div>
+            <div class="tel-brain-block">
+              <div class="tel-row">
+                <span class="tel-row-label">Actual Spawned</span>
+                <span id="tel-brain-spawn-text" class="tel-row-value">No boxes spawned yet</span>
+              </div>
+              <div class="tel-split-bar">
+                <div id="tel-brain-spawn-bar" class="tel-split-bar-green" style="width: 50%"></div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="telemetry-section" open>
+          <summary class="telemetry-section-summary">Run History</summary>
+          <div class="telemetry-section-content">
+            <div class="tel-history-toolbar">
+              <span id="tel-history-count" class="tel-history-count">0 saved</span>
+              <button
+                id="telemetry-clear-history-btn"
+                type="button"
+                class="btn-secondary btn-compact"
+              >
+                Clear
+              </button>
+            </div>
+            <div id="tel-history-list" class="tel-history-list"></div>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <aside
+      id="tuner-panel"
+      class="tuner-panel"
+      aria-label="Balance Tuners"
+      aria-hidden="true"
+    >
+      <div class="tuner-header">
+        <div class="tuner-title-group">
+          <h2 class="tuner-title">Balance Tuners</h2>
+          <span class="tuner-subtitle">Tweak live or between runs</span>
+        </div>
+        <div class="tuner-header-actions">
+          <button
+            id="tuner-reset-btn"
+            type="button"
+            class="btn-secondary btn-compact"
+          >
+            Reset Defaults
+          </button>
+          <button
+            id="tuner-close-btn"
+            type="button"
+            class="btn-icon"
+            aria-label="Close tuner panel"
+          >
+            &times;
+          </button>
+        </div>
+      </div>
+
+      <div class="tuner-body">
+        <section class="tuner-section">
+          <h3 class="tuner-section-title">BPM Progression</h3>
+
+          <label class="tuner-toggle-row" for="tune-auto-speed-up">
+            <span class="tuner-label">Auto Speed-Up</span>
+            <input
+              id="tune-auto-speed-up"
+              type="checkbox"
+              class="tuner-checkbox"
+              checked
+            />
+          </label>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-starting-bpm-num">Starting BPM</label>
+              <input
+                id="tune-starting-bpm-num"
+                type="number"
+                class="tuner-number"
+                min="60"
+                max="180"
+                step="1"
+                value="80"
+              />
+            </div>
+            <input
+              id="tune-starting-bpm-range"
+              type="range"
+              class="tuner-range"
+              min="60"
+              max="180"
+              step="1"
+              value="80"
+              aria-label="Starting BPM"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-bpm-step-num">BPM Increase (+)</label>
+              <input
+                id="tune-bpm-step-num"
+                type="number"
+                class="tuner-number"
+                min="1"
+                max="30"
+                step="1"
+                value="5"
+              />
+            </div>
+            <input
+              id="tune-bpm-step-range"
+              type="range"
+              class="tuner-range"
+              min="1"
+              max="30"
+              step="1"
+              value="5"
+              aria-label="BPM increase amount"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-bpm-interval-num">Increase Every</label>
+              <div class="tuner-interval-controls">
+                <input
+                  id="tune-bpm-interval-num"
+                  type="number"
+                  class="tuner-number"
+                  min="2"
+                  max="64"
+                  step="1"
+                  value="8"
+                />
+                <div class="tuner-unit-toggle" role="group" aria-label="Speed-up interval unit">
+                  <button
+                    id="tune-unit-beats"
+                    type="button"
+                    class="unit-btn is-active"
+                  >
+                    Beats
+                  </button>
+                  <button
+                    id="tune-unit-seconds"
+                    type="button"
+                    class="unit-btn"
+                  >
+                    Sec
+                  </button>
+                </div>
+              </div>
+            </div>
+            <input
+              id="tune-bpm-interval-range"
+              type="range"
+              class="tuner-range"
+              min="2"
+              max="64"
+              step="1"
+              value="8"
+              aria-label="BPM increase interval"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-max-bpm-num">Max BPM</label>
+              <input
+                id="tune-max-bpm-num"
+                type="number"
+                class="tuner-number"
+                min="60"
+                max="180"
+                step="1"
+                value="160"
+              />
+            </div>
+            <input
+              id="tune-max-bpm-range"
+              type="range"
+              class="tuner-range"
+              min="60"
+              max="180"
+              step="1"
+              value="160"
+              aria-label="Max BPM"
+            />
+          </div>
+        </section>
+
+        <section class="tuner-section">
+          <h3 class="tuner-section-title">Streak &amp; Death Balance</h3>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-starting-streak-num">Starting Streak</label>
+              <input
+                id="tune-starting-streak-num"
+                type="number"
+                class="tuner-number"
+                min="1"
+                max="100"
+                step="1"
+                value="50"
+              />
+            </div>
+            <input
+              id="tune-starting-streak-range"
+              type="range"
+              class="tuner-range"
+              min="1"
+              max="100"
+              step="1"
+              value="50"
+              aria-label="Starting streak"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-max-streak-num">Max Streak</label>
+              <input
+                id="tune-max-streak-num"
+                type="number"
+                class="tuner-number"
+                min="10"
+                max="200"
+                step="5"
+                value="100"
+              />
+            </div>
+            <input
+              id="tune-max-streak-range"
+              type="range"
+              class="tuner-range"
+              min="10"
+              max="200"
+              step="5"
+              value="100"
+              aria-label="Max streak"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-death-threshold-num">Death Threshold</label>
+              <input
+                id="tune-death-threshold-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="99"
+                step="1"
+                value="0"
+              />
+            </div>
+            <input
+              id="tune-death-threshold-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="99"
+              step="1"
+              value="0"
+              aria-label="Death threshold"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-green-gain-num">Green Hit Gain (+)</label>
+              <input
+                id="tune-green-gain-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="50"
+                step="1"
+                value="6"
+              />
+            </div>
+            <input
+              id="tune-green-gain-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="50"
+              step="1"
+              value="6"
+              aria-label="Green hit gain"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-red-avoid-num">Red Avoid Gain (+)</label>
+              <input
+                id="tune-red-avoid-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="50"
+                step="1"
+                value="2"
+              />
+            </div>
+            <input
+              id="tune-red-avoid-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="50"
+              step="1"
+              value="2"
+              aria-label="Red avoid gain"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-missed-green-num">Missed Green Penalty (&minus;)</label>
+              <input
+                id="tune-missed-green-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="50"
+                step="1"
+                value="12"
+              />
+            </div>
+            <input
+              id="tune-missed-green-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="50"
+              step="1"
+              value="12"
+              aria-label="Missed green penalty"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-red-hit-num">Red Hit Penalty (&minus;)</label>
+              <input
+                id="tune-red-hit-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="50"
+                step="1"
+                value="18"
+              />
+            </div>
+            <input
+              id="tune-red-hit-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="50"
+              step="1"
+              value="18"
+              aria-label="Red hit penalty"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-off-beat-num">Off-Beat Penalty (&minus;)</label>
+              <input
+                id="tune-off-beat-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="50"
+                step="1"
+                value="8"
+              />
+            </div>
+            <input
+              id="tune-off-beat-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="50"
+              step="1"
+              value="8"
+              aria-label="Off-beat penalty"
+            />
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <div
+      id="gameover-overlay"
+      class="gameover-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gameover-title"
+      hidden
+    >
+      <div class="gameover-card">
+        <span class="gameover-eyebrow">Streak Depleted</span>
+        <h2 id="gameover-title" class="gameover-title">GAME OVER</h2>
+        <p id="gameover-reason" class="gameover-reason">Missed a green beat</p>
+
+        <div class="gameover-stats">
+          <div class="gameover-stat">
+            <span class="hud-label">Score</span>
+            <span id="gameover-score" class="gameover-stat-value">0</span>
+          </div>
+          <div class="gameover-stat">
+            <span class="hud-label">Peak BPM</span>
+            <span id="gameover-peak-bpm" class="gameover-stat-value">80</span>
+          </div>
+          <div class="gameover-stat">
+            <span class="hud-label">Best Combo</span>
+            <span id="gameover-best-combo" class="gameover-stat-value">0x</span>
+          </div>
+          <div class="gameover-stat">
+            <span class="hud-label">Survived</span>
+            <span id="gameover-survived" class="gameover-stat-value">0 beats</span>
+          </div>
+        </div>
+
+        <div class="gameover-actions">
+          <button id="restart-btn" type="button" class="btn-primary">
+            Play Again
+          </button>
+          <button id="gameover-telemetry-btn" type="button" class="btn-secondary">
+            Telemetry
+          </button>
+          <button id="gameover-tuner-btn" type="button" class="btn-secondary">
+            Tuners
+          </button>
+        </div>
+
+        <p class="gameover-hint">
+          Press <kbd>Space</kbd> or <kbd>R</kbd> to restart
+        </p>
+      </div>
     </div>
 
   </body>
