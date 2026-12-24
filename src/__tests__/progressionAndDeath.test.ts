@@ -45,6 +45,26 @@ describe('sanitizeGameTuning', () => {
     expect(lowBpm.startingBpm).toBe(MIN_BPM);
     expect(lowBpm.maxBpm).toBe(MAX_BPM);
   });
+
+  it('re-clamps inherited startingStreak and deathThreshold when only maxStreak is lowered', () => {
+    const loweredDefault = sanitizeGameTuning({ maxStreak: 20 });
+    expect(loweredDefault.maxStreak).toBe(20);
+    expect(loweredDefault.deathThreshold).toBe(0);
+    expect(loweredDefault.startingStreak).toBe(20);
+
+    const loweredBelowThreshold = sanitizeGameTuning(
+      { maxStreak: 10 },
+      { ...DEFAULT_GAME_TUNING, deathThreshold: 15, startingStreak: 30 },
+    );
+    expect(loweredBelowThreshold.maxStreak).toBe(10);
+    expect(loweredBelowThreshold.deathThreshold).toBe(9);
+    expect(loweredBelowThreshold.startingStreak).toBe(10);
+
+    const engine = new RhythmGameEngine();
+    const updated = engine.updateTuning({ maxStreak: 20 });
+    expect(updated.startingStreak).toBe(20);
+    expect(engine.getStreakState().value).toBe(20);
+  });
 });
 
 describe('StreakTracker', () => {
@@ -76,7 +96,6 @@ describe('StreakTracker', () => {
       value: 26,
       combo: 1,
       bestCombo: 1,
-      peakValue: 26,
     });
 
     const hit2 = tracker.recordGreenHit();
@@ -85,7 +104,6 @@ describe('StreakTracker', () => {
       value: 30,
       combo: 2,
       bestCombo: 2,
-      peakValue: 30,
       normalized: 1,
     });
 
@@ -124,7 +142,6 @@ describe('StreakTracker', () => {
       value: 20,
       combo: 0,
       bestCombo: 0,
-      peakValue: 20,
       isDead: false,
     });
   });

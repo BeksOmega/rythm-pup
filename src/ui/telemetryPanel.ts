@@ -7,6 +7,7 @@ import type {
 } from '../rhythm/telemetry';
 import type { GameTuningConfig } from '../rhythm/tuning';
 import { getRequiredElement } from './dom';
+import { formatSignedMs } from './format';
 
 export interface TelemetryPanelCallbacks {
   getTelemetry: () => TelemetrySnapshot;
@@ -28,15 +29,6 @@ function formatRate(rate: number | null): string {
     return '—';
   }
   return `${Math.round(rate * 100)}%`;
-}
-
-function formatSignedMs(value: number | null): string {
-  if (value === null) {
-    return '—';
-  }
-  const rounded = Math.round(value);
-  const sign = rounded > 0 ? '+' : '';
-  return `${sign}${rounded} ms`;
 }
 
 function formatMs(value: number | null): string {
@@ -332,7 +324,7 @@ export function initTelemetryPanel(
     kpiOffsetSub.textContent =
       timing.lastHitOffsetMs !== null
         ? `Last: ${formatSignedMs(timing.lastHitOffsetMs)}`
-        : formatTimingBias(timing.meanOffsetMs);
+        : 'No hits yet';
 
     kpiNetDelta.textContent = formatSignedNumber(
       actions.netStreakDeltaPer10Beats,

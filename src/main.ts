@@ -14,6 +14,7 @@ import {
 } from './rhythm/gameEngine';
 import { DANGER_ZONE_THRESHOLD } from './rhythm/telemetry';
 import { getRequiredElement } from './ui/dom';
+import { formatSignedMs } from './ui/format';
 import { initTelemetryPanel } from './ui/telemetryPanel';
 import { initTunerPanel, isTextEntryFocused } from './ui/tunerPanel';
 
@@ -64,12 +65,6 @@ interface BrainPulse {
   intensity: number;
 }
 
-function formatOffsetMs(offsetMs: number): string {
-  const rounded = Math.round(offsetMs);
-  const sign = rounded > 0 ? '+' : '';
-  return `${sign}${rounded} ms`;
-}
-
 function formatPercent(probability: number): string {
   return `${Math.round(probability * 100)}%`;
 }
@@ -100,7 +95,7 @@ function formatJudgment(result: JudgmentResult): {
   text: string;
   tone: FeedbackTone;
 } {
-  const offset = formatOffsetMs(result.offsetMs);
+  const offset = formatSignedMs(result.offsetMs);
   const deltaPart =
     result.streakDelta !== 0
       ? ` · Streak ${formatSignedDelta(result.streakDelta)}`

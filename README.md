@@ -51,6 +51,7 @@ src/
 │   └── tuning.ts                    # Balance tuning schema, defaults, and sanitization invariants
 ├── ui/
 │   ├── dom.ts                       # Shared DOM lookup helper
+│   ├── format.ts                    # Shared UI formatting helpers
 │   ├── telemetryPanel.ts            # Collapsible Run Telemetry drawer and JSON export controller
 │   └── tunerPanel.ts                # Collapsible Balance Tuners drawer and Spacebar-safe input bindings
 ├── main.ts                          # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop

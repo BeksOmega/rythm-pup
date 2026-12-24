@@ -71,10 +71,9 @@ function clampFinite(
   min: number,
   max: number,
 ): number {
-  if (value === undefined || !Number.isFinite(value)) {
-    return fallback;
-  }
-  return Math.min(max, Math.max(min, value));
+  const candidate =
+    value !== undefined && Number.isFinite(value) ? value : fallback;
+  return Math.min(max, Math.max(min, candidate));
 }
 
 function clampInt(

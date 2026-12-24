@@ -49,7 +49,6 @@ export interface RunStats {
   beatsSurvived: number;
   peakBpm: number;
   bestCombo: number;
-  peakStreak: number;
   deathReason: DeathReason | null;
 }
 
@@ -261,7 +260,6 @@ export class RhythmGameEngine {
       beatsSurvived,
       peakBpm: this.peakBpm,
       bestCombo: streak.bestCombo,
-      peakStreak: streak.peakValue,
       deathReason: this.deathReason,
     };
   }
