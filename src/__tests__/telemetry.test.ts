@@ -59,9 +59,9 @@ describe('computeTimingMetrics & BPM band helpers', () => {
 describe('RhythmGameEngine telemetry tracking', () => {
   it('tracks Green Hit %, Red Avoid %, off-beat %, timing offsets, net streak delta per 10 beats, and Cube Brain spawns', () => {
     // 120 BPM => 0.5s per beat. Odd landing beats: 1 (0.5s), 3 (1.5s), 5 (2.5s), 7 (3.5s)
-    // Cycles: 0=person/green, 1=tree/red, 2=squirrel/green, 3=person/red
+    // Cycles: 0=tree/green, 1=other_dog/red, 2=person/green, 3=squirrel/red
     const engine = new RhythmGameEngine({
-      random: createSequenceRandom([0.0, 0.1, 0.4, 0.9, 0.8, 0.1, 0.0, 0.9]),
+      random: createSequenceRandom([0.0, 0.1, 0.3, 0.9, 0.6, 0.1, 0.9, 0.9]),
       historyStorage: null,
       tuning: {
         startingBpm: 120,
@@ -151,13 +151,16 @@ describe('RhythmGameEngine telemetry tracking', () => {
       engine.getBrainState().greenProbability,
     );
     expect(
-      tel.brainContext.triggers.person.spawnedCount,
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      tel.brainContext.triggers.tree.spawnedRedCount,
+      tel.brainContext.triggers.tree.spawnedGreenCount,
     ).toBeGreaterThanOrEqual(1);
     expect(
-      tel.brainContext.triggers.squirrel.spawnedGreenCount,
+      tel.brainContext.triggers.other_dog.spawnedRedCount,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      tel.brainContext.triggers.person.spawnedGreenCount,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      tel.brainContext.triggers.squirrel.spawnedRedCount,
     ).toBeGreaterThanOrEqual(1);
   });
 

@@ -30,7 +30,7 @@ export interface CubeBrainOptions {
   redReinforcementStep?: number;
   /** Smaller probability drop applied when a good landing beat is missed (default: 0.04). */
   greenMissStep?: number;
-  /** Whether triggers unlock progressively (Tree -> Person -> Squirrel) based on mastery (default: true). */
+  /** Whether triggers unlock progressively (Tree -> Other Dog -> Person -> Squirrel) based on mastery (default: true). */
   progressiveTriggersEnabled?: boolean;
   /** Good-behavior probability threshold in [0.6, 0.9] required to unlock the next trigger (default: 0.75). */
   triggerUnlockThreshold?: number;
@@ -103,7 +103,7 @@ function createInitialProbabilities(
 /**
  * Per-trigger reinforcement-learning "brain" for the bouncing pup cube.
  *
- * Models dog-training reinforcement independently for each trigger (Person, Tree, Squirrel):
+ * Models dog-training reinforcement independently for each trigger (Tree, Other Dog, Person, Squirrel):
  * - Each trigger starts neutral (50% good / 50% bad), distributed evenly across its
  *   good and bad behaviors.
  * - Reinforcing a good behavior under a trigger shifts that behavior's probability up
@@ -139,11 +139,15 @@ export class CubeBrain {
       options.triggerUnlockThreshold ?? DEFAULT_TRIGGER_UNLOCK_THRESHOLD;
     this.random = options.random ?? Math.random;
     this.probabilities = {
+      tree: createInitialProbabilities('tree', this.initialGreenProbability),
+      other_dog: createInitialProbabilities(
+        'other_dog',
+        this.initialGreenProbability,
+      ),
       person: createInitialProbabilities(
         'person',
         this.initialGreenProbability,
       ),
-      tree: createInitialProbabilities('tree', this.initialGreenProbability),
       squirrel: createInitialProbabilities(
         'squirrel',
         this.initialGreenProbability,
@@ -209,12 +213,14 @@ export class CubeBrain {
   }
 
   getState(): CubeBrainState {
-    const person = this.getTriggerState('person');
     const tree = this.getTriggerState('tree');
+    const otherDog = this.getTriggerState('other_dog');
+    const person = this.getTriggerState('person');
     const squirrel = this.getTriggerState('squirrel');
     const avgGreen = roundProbability(
-      (person.greenProbability +
-        tree.greenProbability +
+      (tree.greenProbability +
+        otherDog.greenProbability +
+        person.greenProbability +
         squirrel.greenProbability) /
         TRIGGERS.length,
     );
@@ -225,8 +231,9 @@ export class CubeBrain {
       triggerUnlockThreshold: this.triggerUnlockThreshold,
       unlockedTriggers: this.getUnlockedTriggers(),
       triggers: {
-        person,
         tree,
+        other_dog: otherDog,
+        person,
         squirrel,
       },
     };

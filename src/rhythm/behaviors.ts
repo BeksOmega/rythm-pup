@@ -1,6 +1,6 @@
 export type ActiveBoxColor = 'green' | 'red';
 
-export type TriggerType = 'person' | 'tree' | 'squirrel';
+export type TriggerType = 'tree' | 'other_dog' | 'person' | 'squirrel';
 
 export type BehaviorType = 'wag' | 'bark' | 'pee' | 'sniff' | 'zoomies';
 
@@ -16,17 +16,20 @@ export interface PupReaction {
 }
 
 export const TRIGGERS: readonly TriggerType[] = [
-  'person',
   'tree',
+  'other_dog',
+  'person',
   'squirrel',
 ] as const;
 
 /**
  * Progressive trigger introduction order: Tree starts unlocked,
- * mastering Tree unlocks Person, and mastering Person unlocks Squirrel.
+ * mastering Tree unlocks Other Dog, mastering Other Dog unlocks Person,
+ * and mastering Person unlocks Squirrel.
  */
 export const TRIGGER_UNLOCK_ORDER: readonly TriggerType[] = [
   'tree',
+  'other_dog',
   'person',
   'squirrel',
 ] as const;
@@ -42,8 +45,9 @@ export function getUnlockPrerequisite(
 }
 
 export const TRIGGER_LABELS: Record<TriggerType, string> = {
-  person: 'Person',
   tree: 'Tree',
+  other_dog: 'Other Dog',
+  person: 'Person',
   squirrel: 'Squirrel',
 };
 
@@ -64,15 +68,20 @@ export const TRIGGER_BEHAVIORS: Record<
   TriggerType,
   readonly TriggerBehaviorSpec[]
 > = {
-  person: [
-    { behavior: 'wag', color: 'green' },
-    { behavior: 'bark', color: 'red' },
-    { behavior: 'pee', color: 'red' },
-  ],
   tree: [
     { behavior: 'sniff', color: 'green' },
     { behavior: 'pee', color: 'green' },
-    { behavior: 'zoomies', color: 'red' },
+    { behavior: 'bark', color: 'red' },
+  ],
+  other_dog: [
+    { behavior: 'wag', color: 'green' },
+    { behavior: 'sniff', color: 'green' },
+    { behavior: 'bark', color: 'red' },
+  ],
+  person: [
+    { behavior: 'wag', color: 'green' },
+    { behavior: 'pee', color: 'red' },
+    { behavior: 'bark', color: 'red' },
   ],
   squirrel: [
     { behavior: 'sniff', color: 'green' },

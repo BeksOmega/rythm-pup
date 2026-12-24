@@ -1,5 +1,6 @@
 import { Texture } from 'pixi.js';
 import barkIconUrl from '../assets/icons/bark.svg';
+import otherDogIconUrl from '../assets/icons/other_dog.svg';
 import peeIconUrl from '../assets/icons/pee.svg';
 import personIconUrl from '../assets/icons/person.svg';
 import sniffIconUrl from '../assets/icons/sniff.svg';
@@ -17,8 +18,9 @@ export interface StageIconTextures {
 }
 
 const TRIGGER_ICON_URLS: Record<TriggerType, string> = {
-  person: personIconUrl,
   tree: treeIconUrl,
+  other_dog: otherDogIconUrl,
+  person: personIconUrl,
   squirrel: squirrelIconUrl,
 };
 

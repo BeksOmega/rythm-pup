@@ -169,7 +169,7 @@ function renderBpmBands(
 
 function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
   if (!brainContext.progressiveTriggersEnabled) {
-    return 'All 3 active (Progressive Off)';
+    return `All ${TRIGGER_UNLOCK_ORDER.length} active (Progressive Off)`;
   }
   const eventByTrigger = new Map(
     brainContext.unlockEvents.map((event) => [event.trigger, event]),

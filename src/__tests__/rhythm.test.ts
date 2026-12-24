@@ -88,11 +88,11 @@ describe('Jump / rest alternation & color assignment', () => {
   });
 
   it('alternates jump (even beats) and rest (odd beats) and persists cycle trigger, behavior, and color', () => {
-    // Cycle 0: trigger 0.0 -> person, behavior 0.1 -> wag (green)
-    // Cycle 1: trigger 0.4 -> tree, behavior 0.9 -> zoomies (red)
+    // Cycle 0: trigger 0.0 -> tree, behavior 0.1 -> sniff (green)
+    // Cycle 1: trigger 0.3 -> other_dog, behavior 0.9 -> bark (red)
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.0, 0.1, 0.4, 0.9]),
+      random: createSequenceRandom([0.0, 0.1, 0.3, 0.9]),
       tuning: { progressiveTriggersEnabled: false },
     });
 
@@ -106,42 +106,42 @@ describe('Jump / rest alternation & color assignment', () => {
 
     engine.start(0);
 
-    // Beat 0 (even): jumping, Person -> wag (green)
+    // Beat 0 (even): jumping, Tree -> sniff (green)
     const beat0Mid = engine.getVisualState(0.25);
     expect(beat0Mid.isJumpBeat).toBe(true);
     expect(beat0Mid.jumpHeight).toBeCloseTo(1, 6);
     expect(beat0Mid.boxColor).toBe('green');
-    expect(beat0Mid.trigger).toBe('person');
-    expect(beat0Mid.behavior).toBe('wag');
+    expect(beat0Mid.trigger).toBe('tree');
+    expect(beat0Mid.behavior).toBe('sniff');
 
-    // Beat 1 (odd): resting on ground, still Person -> wag (green)
+    // Beat 1 (odd): resting on ground, still Tree -> sniff (green)
     const beat1Start = engine.getVisualState(0.5);
     expect(beat1Start.isJumpBeat).toBe(false);
     expect(beat1Start.isLandingBeat).toBe(true);
     expect(beat1Start.jumpHeight).toBe(0);
     expect(beat1Start.boxColor).toBe('green');
-    expect(beat1Start.trigger).toBe('person');
-    expect(beat1Start.behavior).toBe('wag');
+    expect(beat1Start.trigger).toBe('tree');
+    expect(beat1Start.behavior).toBe('sniff');
 
     const beat1Mid = engine.getVisualState(0.75);
     expect(beat1Mid.jumpHeight).toBe(0);
     expect(beat1Mid.boxColor).toBe('green');
 
-    // Beat 2 (even): new jump, Tree -> zoomies (red)
+    // Beat 2 (even): new jump, Other Dog -> bark (red)
     const beat2Mid = engine.getVisualState(1.25);
     expect(beat2Mid.isJumpBeat).toBe(true);
     expect(beat2Mid.jumpHeight).toBeCloseTo(1, 6);
     expect(beat2Mid.boxColor).toBe('red');
-    expect(beat2Mid.trigger).toBe('tree');
-    expect(beat2Mid.behavior).toBe('zoomies');
+    expect(beat2Mid.trigger).toBe('other_dog');
+    expect(beat2Mid.behavior).toBe('bark');
 
-    // Beat 3 (odd): resting, stays Tree -> zoomies (red)
+    // Beat 3 (odd): resting, stays Other Dog -> bark (red)
     const beat3Mid = engine.getVisualState(1.75);
     expect(beat3Mid.isLandingBeat).toBe(true);
     expect(beat3Mid.jumpHeight).toBe(0);
     expect(beat3Mid.boxColor).toBe('red');
-    expect(beat3Mid.trigger).toBe('tree');
-    expect(beat3Mid.behavior).toBe('zoomies');
+    expect(beat3Mid.trigger).toBe('other_dog');
+    expect(beat3Mid.behavior).toBe('bark');
   });
 
   it('finds the nearest odd landing beat correctly', () => {
@@ -321,12 +321,12 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
 
 describe('CubeBrain integration with RhythmGameEngine', () => {
   it('reinforces good behavior per trigger and shifts future cycle selection for that trigger only', () => {
-    // Cycle 0: trigger 0.0 (person), behavior 0.2 -> wag (green). Hit raises person green 0.5 -> 0.6.
-    // Cycle 1: trigger 0.0 (person), behavior 0.55 -> wag (green, since 0.55 < 0.6).
-    // Cycle 2: trigger 0.4 (tree), behavior 0.55 -> zoomies (red, since tree is still at 0.5!).
+    // Cycle 0: trigger 0.0 (tree), behavior 0.2 -> sniff (green). Hit raises tree green 0.5 -> 0.6.
+    // Cycle 1: trigger 0.0 (tree), behavior 0.55 -> pee (green, since 0.55 < 0.6).
+    // Cycle 2: trigger 0.3 (other_dog), behavior 0.55 -> bark (red, since other_dog is still at 0.5!).
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.0, 0.2, 0.0, 0.55, 0.4, 0.55]),
+      random: createSequenceRandom([0.0, 0.2, 0.0, 0.55, 0.3, 0.55]),
       tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
@@ -335,39 +335,39 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
     engine.start(0);
 
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
 
     const hit0 = engine.judgePress(0.5);
     expect(hit0).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
-      trigger: 'person',
-      behavior: 'wag',
+      trigger: 'tree',
+      behavior: 'sniff',
       score: 1,
     });
-    expect(hit0.brain.triggers.person.greenProbability).toBe(0.6);
-    expect(hit0.brain.triggers.tree.greenProbability).toBe(0.5);
+    expect(hit0.brain.triggers.tree.greenProbability).toBe(0.6);
+    expect(hit0.brain.triggers.other_dog.greenProbability).toBe(0.5);
 
-    // Cycle 1 (person) uses updated 0.6 green probability -> 0.55 becomes wag (green)
+    // Cycle 1 (tree) uses updated 0.6 green probability -> 0.55 becomes pee (green)
     expect(engine.getVisualState(1.25)).toMatchObject({
-      trigger: 'person',
-      behavior: 'wag',
+      trigger: 'tree',
+      behavior: 'pee',
       boxColor: 'green',
     });
 
-    // Cycle 2 (tree) is still untrained at 0.5 -> 0.55 becomes zoomies (red)
+    // Cycle 2 (other_dog) is still untrained at 0.5 -> 0.55 becomes bark (red)
     expect(engine.getVisualState(2.25)).toMatchObject({
-      trigger: 'tree',
-      behavior: 'zoomies',
+      trigger: 'other_dog',
+      behavior: 'bark',
       boxColor: 'red',
     });
   });
 
   it('reinforces red on on-beat red presses (wrong-color) without awarding points or exceeding 50% red', () => {
-    // All 3 cycles roll trigger 0.0 (person):
-    // Cycle 0: behavior 0.2 -> wag (green). Hit raises person greenProb 0.5 -> 0.6.
-    // Cycle 1: behavior 0.8 -> pee (red). Press lowers person greenProb 0.6 -> 0.5.
-    // Cycle 2: behavior 0.55 -> bark (red). Press keeps person greenProb clamped at 0.5.
+    // All 3 cycles roll trigger 0.0 (tree):
+    // Cycle 0: behavior 0.2 -> sniff (green). Hit raises tree greenProb 0.5 -> 0.6.
+    // Cycle 1: behavior 0.8 -> bark (red). Press lowers tree greenProb 0.6 -> 0.5.
+    // Cycle 2: behavior 0.55 -> bark (red). Press keeps tree greenProb clamped at 0.5.
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.2, 0.0, 0.8, 0.0, 0.55]),
@@ -383,21 +383,21 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(greenHit).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
-      trigger: 'person',
-      behavior: 'wag',
+      trigger: 'tree',
+      behavior: 'sniff',
       score: 1,
     });
-    expect(greenHit.brain.triggers.person.greenProbability).toBe(0.6);
+    expect(greenHit.brain.triggers.tree.greenProbability).toBe(0.6);
 
     const redPressPullback = engine.judgePress(1.5);
     expect(redPressPullback).toMatchObject({
       outcome: 'wrong-color',
       boxColor: 'red',
-      trigger: 'person',
+      trigger: 'tree',
       score: 1,
     });
-    expect(redPressPullback.brain.triggers.person.greenProbability).toBe(0.5);
-    expect(redPressPullback.brain.triggers.person.redProbability).toBe(0.5);
+    expect(redPressPullback.brain.triggers.tree.greenProbability).toBe(0.5);
+    expect(redPressPullback.brain.triggers.tree.redProbability).toBe(0.5);
 
     // Cycle 2 uses updated 0.5 green probability -> 0.55 becomes red
     expect(engine.getVisualState(2.25).boxColor).toBe('red');
@@ -409,14 +409,14 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       boxColor: 'red',
       score: 1,
     });
-    expect(redPressAtFloor.brain.triggers.person.greenProbability).toBe(0.5);
-    expect(redPressAtFloor.brain.triggers.person.redProbability).toBe(0.5);
+    expect(redPressAtFloor.brain.triggers.tree.greenProbability).toBe(0.5);
+    expect(redPressAtFloor.brain.triggers.tree.redProbability).toBe(0.5);
   });
 
   it('does not reinforce on too-early, too-late, or duplicate presses, and penalizes missed green beats once', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: () => 0.1, // always person -> wag (green)
+      random: () => 0.1, // always tree -> sniff (green)
       tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
@@ -426,47 +426,47 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
     engine.start(0);
 
-    // Train person green above 50% on cycle 0 (0.50 -> 0.60) so a subsequent miss dip is observable
+    // Train tree green above 50% on cycle 0 (0.50 -> 0.60) so a subsequent miss dip is observable
     const initialHit = engine.judgePress(0.5);
     expect(initialHit.outcome).toBe('hit');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
     // Off-beat presses on cycle 1 (beat 3 at t = 1.5s) do not alter probability
     const early = engine.judgePress(1.5 - 0.15);
     expect(early.outcome).toBe('too-early');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
     const late = engine.judgePress(1.5 + 0.15);
     expect(late.outcome).toBe('too-late');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
-    // Missed green beat on cycle 1 lowers person green probability once by greenMissStep (0.60 -> 0.56)
+    // Missed green beat on cycle 1 lowers tree green probability once by greenMissStep (0.60 -> 0.56)
     expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.56);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.56);
 
     // Additional miss checks or another late press on the same cycle do not double-penalize
     expect(engine.consumeMissedGreenBeat(1.75)).toBeNull();
     const secondLate = engine.judgePress(1.5 + 0.2);
     expect(secondLate.outcome).toBe('too-late');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.56);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.56);
 
     // On-beat hit on cycle 2 (beat 5 at t = 2.5s) reinforces once (0.56 -> 0.66)
     const hit = engine.judgePress(2.5);
     expect(hit.outcome).toBe('hit');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.66);
 
     // Duplicate press on cycle 2 does not reinforce again or trigger a miss penalty
     const dup = engine.judgePress(2.52);
     expect(dup.outcome).toBe('duplicate');
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.66);
     expect(engine.consumeMissedGreenBeat(2.7)).toBeNull();
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.66);
   });
 
   it('does not penalize missed red beats and clamps repeated green misses at 50% green / 50% red', () => {
-    // All cycles roll trigger 0.0 (person):
+    // All cycles roll trigger 0.0 (tree):
     // Cycle 0 rolls behavior 0.9 -> red (missed red beat leaves probability unchanged).
-    // Subsequent cycles roll behavior 0.0 -> green (missed green beats lower person green to 0.5 floor).
+    // Subsequent cycles roll behavior 0.0 -> green (missed green beats lower tree green to 0.5 floor).
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
@@ -483,30 +483,30 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     // Cycle 0 is red; letting its landing beat (beat 1 at t = 0.5s) pass causes no miss penalty
     expect(engine.getVisualState(0.25).boxColor).toBe('red');
     expect(engine.consumeMissedGreenBeat(0.7)).toBeNull();
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
-    // Cycle 1 is green; missing beat 3 (t = 1.5s) dips person green 0.60 -> 0.54
+    // Cycle 1 is green; missing beat 3 (t = 1.5s) dips tree green 0.60 -> 0.54
     expect(engine.getVisualState(1.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.54);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.54);
 
-    // Cycle 2 is green; missing beat 5 (t = 2.5s) dips person green 0.54 -> 0.50 (clamped at 50% floor)
+    // Cycle 2 is green; missing beat 5 (t = 2.5s) dips tree green 0.54 -> 0.50 (clamped at 50% floor)
     expect(engine.getVisualState(2.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(2.7)).toBe(5);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
-    expect(engine.getBrainState().triggers.person.redProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.redProbability).toBe(0.5);
 
     // Cycle 3 is green; missing beat 7 (t = 3.5s) stays clamped at 0.50
     expect(engine.getVisualState(3.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(3.7)).toBe(7);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
-    expect(engine.getBrainState().triggers.person.redProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.redProbability).toBe(0.5);
   });
 
   it('resets the brain on engine.start() and via engine.resetBrain()', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: () => 0.1, // always person -> wag (green)
+      random: () => 0.1, // always tree -> sniff (green)
       tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
@@ -516,22 +516,22 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     engine.start(0);
 
     engine.judgePress(0.5);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
     engine.resetBrain();
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
 
     engine.judgePress(1.5);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
     // Restarting the game also resets all triggers to neutral 50/50
     engine.start(10);
     expect(engine.getBrainState().greenProbability).toBe(0.5);
     expect(engine.getBrainState().redProbability).toBe(0.5);
-    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
   });
 
-  it('progressively unlocks Person and Squirrel via gameplay, records telemetry unlock events, and resets on resetBrain/restart', () => {
+  it('progressively unlocks Other Dog, Person, and Squirrel via gameplay, records telemetry unlock events, and resets on resetBrain/restart', () => {
     // Roll 0.9 for trigger (picks latest unlocked trigger), 0.1 for behavior (always green)
     let call = 0;
     const engine = new RhythmGameEngine({
@@ -559,35 +559,56 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(hit0.trigger).toBe('tree');
     expect(hit0.unlockedTriggers).toEqual([]);
 
-    // Cycle 1: Tree 0.65 -> 0.80 (>= 0.75) unlocks Person!
+    // Cycle 1: Tree 0.65 -> 0.80 (>= 0.75) unlocks Other Dog!
     const hit1 = engine.judgePress(1.5);
     expect(hit1.trigger).toBe('tree');
-    expect(hit1.unlockedTriggers).toEqual(['person']);
-    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree', 'person']);
-
-    // Cycle 2: trigger roll 0.9 now selects Person -> wag (green), 0.50 -> 0.65
-    const hit2 = engine.judgePress(2.5);
-    expect(hit2.trigger).toBe('person');
-    expect(hit2.unlockedTriggers).toEqual([]);
-
-    // Cycle 3: Person 0.65 -> 0.80 (>= 0.75) unlocks Squirrel!
-    const hit3 = engine.judgePress(3.5);
-    expect(hit3.trigger).toBe('person');
-    expect(hit3.unlockedTriggers).toEqual(['squirrel']);
+    expect(hit1.unlockedTriggers).toEqual(['other_dog']);
     expect(engine.getBrainState().unlockedTriggers).toEqual([
       'tree',
+      'other_dog',
+    ]);
+
+    // Cycle 2: queued Other Dog -> wag (green), 0.50 -> 0.65
+    const hit2 = engine.judgePress(2.5);
+    expect(hit2.trigger).toBe('other_dog');
+    expect(hit2.unlockedTriggers).toEqual([]);
+
+    // Cycle 3: Other Dog 0.65 -> 0.80 (>= 0.75) unlocks Person!
+    const hit3 = engine.judgePress(3.5);
+    expect(hit3.trigger).toBe('other_dog');
+    expect(hit3.unlockedTriggers).toEqual(['person']);
+    expect(engine.getBrainState().unlockedTriggers).toEqual([
+      'tree',
+      'other_dog',
+      'person',
+    ]);
+
+    // Cycle 4: queued Person -> wag (green), 0.50 -> 0.65
+    const hit4 = engine.judgePress(4.5);
+    expect(hit4.trigger).toBe('person');
+    expect(hit4.unlockedTriggers).toEqual([]);
+
+    // Cycle 5: Person 0.65 -> 0.80 (>= 0.75) unlocks Squirrel!
+    const hit5 = engine.judgePress(5.5);
+    expect(hit5.trigger).toBe('person');
+    expect(hit5.unlockedTriggers).toEqual(['squirrel']);
+    expect(engine.getBrainState().unlockedTriggers).toEqual([
+      'tree',
+      'other_dog',
       'person',
       'squirrel',
     ]);
 
-    // Telemetry recorded both unlock events
+    // Telemetry recorded all 3 unlock events in order
     const tel = engine.getTelemetry();
     expect(tel.brainContext.unlockEvents.map((e) => e.trigger)).toEqual([
+      'other_dog',
       'person',
       'squirrel',
     ]);
     expect(tel.brainContext.unlockedTriggers).toEqual([
       'tree',
+      'other_dog',
       'person',
       'squirrel',
     ]);
@@ -600,6 +621,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     engine.updateTuning({ progressiveTriggersEnabled: false });
     expect(engine.getBrainState().unlockedTriggers).toEqual([
       'tree',
+      'other_dog',
       'person',
       'squirrel',
     ]);
@@ -610,12 +632,12 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
   });
 
   it('pre-rolls nextTrigger in VisualState and consumes it as the next cycle trigger while sampling behavior fresh', () => {
-    // Cycle 0: trigger 0.0 (person), behavior 0.1 (wag, green) -> nextTrigger roll 0.8 (squirrel)
-    // Cycle 1: consumes nextTrigger (squirrel), behavior 0.1 (sniff, green) -> nextTrigger roll 0.4 (tree)
-    // Cycle 2: consumes nextTrigger (tree), behavior 0.9 (zoomies, red) -> nextTrigger roll 0.0 (person)
+    // Cycle 0: trigger 0.0 (tree), behavior 0.1 (sniff, green) -> nextTrigger roll 0.3 (other_dog)
+    // Cycle 1: consumes nextTrigger (other_dog), behavior 0.1 (wag, green) -> nextTrigger roll 0.6 (person)
+    // Cycle 2: consumes nextTrigger (person), behavior 0.9 (bark, red) -> nextTrigger roll 0.9 (squirrel)
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.0, 0.1, 0.8, 0.1, 0.4, 0.9, 0.0]),
+      random: createSequenceRandom([0.0, 0.1, 0.3, 0.1, 0.6, 0.9, 0.9]),
       tuning: { progressiveTriggersEnabled: false },
     });
 
@@ -624,24 +646,25 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
 
     engine.start(0);
 
-    // Cycle 0: active is person, previewed nextTrigger is squirrel
+    // Cycle 0: active is tree, previewed nextTrigger is other_dog
     const cycle0 = engine.getVisualState(0.25);
-    expect(cycle0.trigger).toBe('person');
-    expect(cycle0.nextTrigger).toBe('squirrel');
+    expect(cycle0.trigger).toBe('tree');
+    expect(cycle0.nextTrigger).toBe('other_dog');
 
     // Still in cycle 0 on landing beat: nextTrigger stays stable
-    expect(engine.getVisualState(0.75).nextTrigger).toBe('squirrel');
+    expect(engine.getVisualState(0.75).nextTrigger).toBe('other_dog');
 
-    // Cycle 1: consumes previously previewed squirrel, previews tree
+    // Cycle 1: consumes previously previewed other_dog, previews person
     const cycle1 = engine.getVisualState(1.25);
-    expect(cycle1.trigger).toBe('squirrel');
-    expect(cycle1.nextTrigger).toBe('tree');
+    expect(cycle1.trigger).toBe('other_dog');
+    expect(cycle1.behavior).toBe('wag');
+    expect(cycle1.nextTrigger).toBe('person');
 
-    // Cycle 2: consumes previously previewed tree, previews person
+    // Cycle 2: consumes previously previewed person, previews squirrel
     const cycle2 = engine.getVisualState(2.25);
-    expect(cycle2.trigger).toBe('tree');
-    expect(cycle2.behavior).toBe('zoomies');
-    expect(cycle2.nextTrigger).toBe('person');
+    expect(cycle2.trigger).toBe('person');
+    expect(cycle2.behavior).toBe('bark');
+    expect(cycle2.nextTrigger).toBe('squirrel');
 
     // Stop returns nextTrigger to null
     engine.stop();
@@ -675,13 +698,13 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     engine.judgePress(0.5);
     expect(engine.getVisualState(0.75).nextTrigger).toBe('tree');
 
-    // Cycle 1: Hit Tree (65% -> 80% >= 75%) unlocks Person -> nextTrigger immediately queues person!
+    // Cycle 1: Hit Tree (65% -> 80% >= 75%) unlocks Other Dog -> nextTrigger immediately queues other_dog!
     expect(engine.getVisualState(1.25).trigger).toBe('tree');
     const unlockHit = engine.judgePress(1.5);
-    expect(unlockHit.unlockedTriggers).toEqual(['person']);
-    expect(engine.getVisualState(1.75).nextTrigger).toBe('person');
+    expect(unlockHit.unlockedTriggers).toEqual(['other_dog']);
+    expect(engine.getVisualState(1.75).nextTrigger).toBe('other_dog');
 
-    // Reset Brain mid-run clears queued person and re-rolls from unlocked pool (tree only)
+    // Reset Brain mid-run clears queued other_dog and re-rolls from unlocked pool (tree only)
     engine.resetBrain();
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
     expect(engine.getVisualState(1.8).nextTrigger).toBe('tree');
@@ -690,7 +713,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     // Toggle Progressive Triggers Off -> squirrel can be queued; toggling back On re-rolls to unlocked tree
     roll = 0.9;
     engine.updateTuning({ progressiveTriggersEnabled: false }, 2.3);
-    // Advance to cycle 3 so nextTrigger rolls from all 3 (0.9 -> squirrel)
+    // Advance to cycle 3 so nextTrigger rolls from all 4 (0.9 -> squirrel)
     const cycle3 = engine.getVisualState(3.25);
     expect(cycle3.nextTrigger).toBe('squirrel');
 

@@ -267,8 +267,9 @@ export class RunTelemetryTracker {
       byBehavior: Partial<Record<BehaviorType, number>>;
     }
   > = {
-    person: { total: 0, green: 0, red: 0, byBehavior: {} },
     tree: { total: 0, green: 0, red: 0, byBehavior: {} },
+    other_dog: { total: 0, green: 0, red: 0, byBehavior: {} },
+    person: { total: 0, green: 0, red: 0, byBehavior: {} },
     squirrel: { total: 0, green: 0, red: 0, byBehavior: {} },
   };
 

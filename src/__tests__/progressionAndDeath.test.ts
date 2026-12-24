@@ -300,7 +300,7 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
 describe('RhythmGameEngine streak, death, and restart', () => {
   it('rewards green hits and avoided red beats at most once per red cycle', () => {
     const engine = new RhythmGameEngine({
-      random: createSequenceRandom([0.0, 0.1, 0.4, 0.9]), // cycle 0 person/wag (green), cycle 1 tree/zoomies (red)
+      random: createSequenceRandom([0.0, 0.1, 0.3, 0.9]), // cycle 0 tree/sniff (green), cycle 1 other_dog/bark (red)
       tuning: {
         startingBpm: 120,
         autoSpeedUpEnabled: false,
@@ -329,8 +329,8 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     // Past +120ms window at t = 1.65s -> avoided red awarded once
     const avoided = engine.update(1.65);
     expect(avoided.avoidedRedBeat).toBe(3);
-    expect(avoided.avoidedTrigger).toBe('tree');
-    expect(avoided.avoidedBehavior).toBe('zoomies');
+    expect(avoided.avoidedTrigger).toBe('other_dog');
+    expect(avoided.avoidedBehavior).toBe('bark');
     expect(avoided.avoidedRedDelta).toBe(4);
     expect(avoided.streak.value).toBe(61);
 

@@ -35,7 +35,7 @@ const FONT_FAMILY =
 const BOX_SIZE = 96;
 const BOX_RADIUS = 14;
 const CUBE_ICON_SIZE = 66;
-const NEXT_BADGE_WIDTH = 96;
+const NEXT_BADGE_WIDTH = 104;
 const NEXT_BADGE_HEIGHT = 32;
 const NEXT_PICTURE_WIDTH = 52;
 const NEXT_PICTURE_HEIGHT = 44;
@@ -44,12 +44,12 @@ const NEXT_ICON_SIZE = 30;
 const NEXT_PREVIEW_BOTTOM_OFFSET_Y = BOX_SIZE + 34;
 const MAX_JUMP_HEIGHT_PX = 132;
 const BEAT_INDICATOR_OFFSET_Y = 34;
-const BRAIN_HEADER_OFFSET_BELOW_BEAT_Y = 44;
-const BRAIN_ROW_HEIGHT = 24;
+const BRAIN_HEADER_OFFSET_BELOW_BEAT_Y = 40;
+const BRAIN_ROW_HEIGHT = 22;
 const BRAIN_BAR_HEIGHT = 10;
 const BRAIN_BAR_RADIUS = 5;
-const FEEDBACK_OFFSET_BELOW_BRAIN_Y = 24;
-const FEEDBACK_BOTTOM_CLEARANCE_PX = 236;
+const FEEDBACK_OFFSET_BELOW_BRAIN_Y = 20;
+const FEEDBACK_BOTTOM_CLEARANCE_PX = 248;
 const POST_DEATH_RESTART_COOLDOWN_MS = 350;
 const TELEMETRY_REFRESH_INTERVAL_MS = 100;
 const UNLOCK_BANNER_DURATION_MS = 2800;
@@ -66,8 +66,9 @@ const TRIGGER_COLORS: Record<
   { fill: number; stroke: number; accent: number }
 > = {
   idle: { fill: 0x334155, stroke: 0x64748b, accent: 0x94a3b8 },
-  person: { fill: 0x0284c7, stroke: 0x7dd3fc, accent: 0x38bdf8 },
   tree: { fill: 0xb45309, stroke: 0xfcd34d, accent: 0xf59e0b },
+  other_dog: { fill: 0xbe185d, stroke: 0xf9a8d4, accent: 0xf472b6 },
+  person: { fill: 0x0284c7, stroke: 0x7dd3fc, accent: 0x38bdf8 },
   squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd, accent: 0xa78bfa },
 };
 
@@ -302,6 +303,8 @@ async function bootstrap(): Promise<void> {
     fill: 0xf8fafc,
     letterSpacing: 0.8,
   });
+  triggerNameLabel.style.align = 'center';
+  triggerNameLabel.style.lineHeight = 16;
   triggerNameLabel.position.set(0, -BOX_SIZE / 2);
   const triggerIconSprite = new Sprite(iconTextures.triggers.person);
   triggerIconSprite.anchor.set(0.5);
@@ -409,7 +412,7 @@ async function bootstrap(): Promise<void> {
   const triggerRows: TriggerMeterRow[] = TRIGGER_UNLOCK_ORDER.map(
     (trigger, index) => {
       const rowContainer = new Container();
-      rowContainer.position.set(0, 18 + index * BRAIN_ROW_HEIGHT);
+      rowContainer.position.set(0, 16 + index * BRAIN_ROW_HEIGHT);
 
       const nameLabel = createLabel(TRIGGER_LABELS[trigger].toUpperCase(), {
         fontSize: 11,
@@ -498,7 +501,9 @@ async function bootstrap(): Promise<void> {
     triggerIconSprite.visible = false;
     triggerNameLabel.visible = true;
     triggerNameLabel.text = trigger
-      ? TRIGGER_LABELS[trigger].toUpperCase()
+      ? trigger === 'other_dog'
+        ? 'OTHER\nDOG'
+        : TRIGGER_LABELS[trigger].toUpperCase()
       : 'READY';
   };
 
@@ -630,6 +635,7 @@ async function bootstrap(): Promise<void> {
   };
 
   let groundY = 0;
+  let effectiveMaxJumpHeightPx = MAX_JUMP_HEIGHT_PX;
   let brainPanelWidth = 380;
   let brainBarWidth = 120;
   let brainBarStartX = -110;
@@ -637,11 +643,34 @@ async function bootstrap(): Promise<void> {
   let showCompactBrainDetail = false;
 
   const layoutStage = (width: number, height: number): void => {
+    showCompactBrainDetail = width < 520;
+    const hudTopBottom = hudTop?.getBoundingClientRect().bottom ?? 0;
+    const beatIndicatorOffsetY = showCompactBrainDetail
+      ? 24
+      : BEAT_INDICATOR_OFFSET_Y;
+    const brainHeaderOffsetY = showCompactBrainDetail
+      ? 36
+      : BRAIN_HEADER_OFFSET_BELOW_BEAT_Y;
+    const brainRowHeight = showCompactBrainDetail ? 19 : BRAIN_ROW_HEIGHT;
+    const feedbackOffsetY = showCompactBrainDetail
+      ? 10
+      : FEEDBACK_OFFSET_BELOW_BRAIN_Y;
+    const bottomClearancePx = showCompactBrainDetail
+      ? 216
+      : FEEDBACK_BOTTOM_CLEARANCE_PX;
+
+    const minGroundY = showCompactBrainDetail
+      ? hudTopBottom + BOX_SIZE + 26
+      : BOX_SIZE + MAX_JUMP_HEIGHT_PX + 24;
     const maxGroundY = Math.max(
-      BOX_SIZE + MAX_JUMP_HEIGHT_PX + 24,
-      hudBottom.getBoundingClientRect().top - FEEDBACK_BOTTOM_CLEARANCE_PX,
+      minGroundY,
+      hudBottom.getBoundingClientRect().top - bottomClearancePx,
     );
     groundY = Math.round(Math.min(height * 0.5, maxGroundY));
+    effectiveMaxJumpHeightPx = Math.min(
+      MAX_JUMP_HEIGHT_PX,
+      Math.max(52, groundY - hudTopBottom - BOX_SIZE - 26),
+    );
     const centerX = width / 2;
 
     const cubeOffset = Math.round(Math.min(96, Math.max(72, width * 0.12)));
@@ -663,7 +692,6 @@ async function bootstrap(): Promise<void> {
       .fill({ color: 0x475569 });
 
     triggerContainer.position.set(triggerX, groundY);
-    const hudTopBottom = hudTop?.getBoundingClientRect().bottom ?? 0;
     const nextPreviewTopIfAbove =
       groundY - NEXT_PREVIEW_BOTTOM_OFFSET_Y - NEXT_PICTURE_HEIGHT - 18;
     if (nextPreviewTopIfAbove >= hudTopBottom + 8) {
@@ -697,29 +725,36 @@ async function bootstrap(): Promise<void> {
     pupShadowGraphics.position.set(pupX, groundY + 4);
     pulseRingGraphics.position.x = pupX;
 
-    const beatIndicatorY = groundY + BEAT_INDICATOR_OFFSET_Y;
+    const beatIndicatorY = groundY + beatIndicatorOffsetY;
     beatIndicatorContainer.position.set(centerX, beatIndicatorY);
 
-    showCompactBrainDetail = width < 520;
     brainPanelWidth = showCompactBrainDetail
-      ? Math.round(Math.min(310, Math.max(264, width - 32)))
-      : Math.round(Math.min(440, Math.max(360, width - 48)));
+      ? Math.round(Math.min(328, Math.max(280, width - 20)))
+      : Math.round(Math.min(468, Math.max(388, width - 48)));
     const halfPanel = brainPanelWidth / 2;
-    const nameColWidth = 74;
-    brainBarWidth = showCompactBrainDetail ? 118 : 112;
+    const nameColWidth = showCompactBrainDetail ? 82 : 90;
+    brainBarWidth = showCompactBrainDetail ? 92 : 112;
     brainBarStartX = -halfPanel + nameColWidth;
-    brainDetailStartX = brainBarStartX + brainBarWidth + 10;
+    brainDetailStartX =
+      brainBarStartX + brainBarWidth + (showCompactBrainDetail ? 8 : 10);
 
-    const brainHeaderY = beatIndicatorY + BRAIN_HEADER_OFFSET_BELOW_BEAT_Y;
+    const brainHeaderY = beatIndicatorY + brainHeaderOffsetY;
     brainMeterContainer.position.set(centerX, brainHeaderY);
-    for (const row of triggerRows) {
+    for (let i = 0; i < triggerRows.length; i += 1) {
+      const row = triggerRows[i];
+      if (!row) {
+        continue;
+      }
+      row.container.position.set(0, 16 + i * brainRowHeight);
+      row.nameLabel.style.fontSize = showCompactBrainDetail ? 10 : 11;
+      row.detailLabel.style.fontSize = showCompactBrainDetail ? 9.5 : 10;
       row.nameLabel.position.set(-halfPanel, 0);
       row.detailLabel.position.set(brainDetailStartX, 0);
     }
 
     const brainBottomY =
-      brainHeaderY + 18 + (TRIGGERS.length - 1) * BRAIN_ROW_HEIGHT + 10;
-    feedbackWrap.style.top = `${brainBottomY + FEEDBACK_OFFSET_BELOW_BRAIN_Y}px`;
+      brainHeaderY + 16 + (TRIGGERS.length - 1) * brainRowHeight + 10;
+    feedbackWrap.style.top = `${brainBottomY + feedbackOffsetY}px`;
   };
 
   let displayMode: DisplayMode = 'colors';
@@ -754,8 +789,9 @@ async function bootstrap(): Promise<void> {
 
   const initialBrain = engine.getBrainState();
   const displayedGreenProbByTrigger: Record<TriggerType, number> = {
-    person: initialBrain.triggers.person.greenProbability,
     tree: initialBrain.triggers.tree.greenProbability,
+    other_dog: initialBrain.triggers.other_dog.greenProbability,
+    person: initialBrain.triggers.person.greenProbability,
     squirrel: initialBrain.triggers.squirrel.greenProbability,
   };
   let bpmFlashTimeout: number | null = null;
@@ -769,7 +805,7 @@ async function bootstrap(): Promise<void> {
       unlockBannerTimeout = null;
     }
     unlockBanner.hidden = true;
-    unlockBanner.classList.remove('is-person', 'is-squirrel');
+    unlockBanner.classList.remove('is-other-dog', 'is-person', 'is-squirrel');
   };
 
   const showUnlockBanner = (trigger: TriggerType): void => {
@@ -777,10 +813,12 @@ async function bootstrap(): Promise<void> {
     unlockBannerTitle.textContent = `${label}!`;
     unlockBannerSub.textContent =
       trigger === 'squirrel'
-        ? 'All 3 triggers are now active!'
+        ? `All ${TRIGGER_UNLOCK_ORDER.length} triggers are now active!`
         : 'Now entering the rhythm cycle';
-    unlockBanner.classList.remove('is-person', 'is-squirrel');
-    if (trigger === 'person') {
+    unlockBanner.classList.remove('is-other-dog', 'is-person', 'is-squirrel');
+    if (trigger === 'other_dog') {
+      unlockBanner.classList.add('is-other-dog');
+    } else if (trigger === 'person') {
       unlockBanner.classList.add('is-person');
     } else if (trigger === 'squirrel') {
       unlockBanner.classList.add('is-squirrel');
@@ -1208,7 +1246,7 @@ async function bootstrap(): Promise<void> {
     setFeedback(
       nextEnabled
         ? `Progressive Triggers ON — unlock at ${updated.triggerUnlockThresholdPct}% mastery`
-        : 'All Triggers active — Tree, Person, and Squirrel enabled',
+        : 'All Triggers active — Tree, Other Dog, Person, and Squirrel enabled',
       'neutral',
     );
   });
@@ -1320,7 +1358,7 @@ async function bootstrap(): Promise<void> {
     const triggerScale = state.isJumpBeat ? 1 + state.beatPulse * 0.05 : 1;
     triggerContainer.scale.set(triggerScale);
 
-    const jumpOffsetPx = state.jumpHeight * MAX_JUMP_HEIGHT_PX;
+    const jumpOffsetPx = state.jumpHeight * effectiveMaxJumpHeightPx;
     pupContainer.position.y = groundY - jumpOffsetPx;
 
     // Ground shadow scales inversely with jump height

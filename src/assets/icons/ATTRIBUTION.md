@@ -5,8 +5,9 @@ License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Triggers
 
-- `person.svg`: OpenMoji `1F9CD` (person standing)
 - `tree.svg`: OpenMoji `1F333` (deciduous tree)
+- `other_dog.svg`: Adapted in OpenMoji's palette and stroke style (inspired by OpenMoji `1F436` dog face) — front-facing friendly dog face with floppy ears and happy tongue, distinct from the side-profile `bark.svg` icon (CC BY-SA 4.0)
+- `person.svg`: OpenMoji `1F9CD` (person standing)
 - `squirrel.svg`: OpenMoji `1F43F` (chipmunk)
 
 ## Behaviors
