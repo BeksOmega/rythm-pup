@@ -36,15 +36,28 @@ npm run dev
 ```text
 src/
 ├── __tests__/
-│   ├── rhythm.test.ts    # Vitest unit tests for BeatClock and RhythmGameEngine
-│   └── smoke.test.ts     # Minimal Vitest smoke test
+│   ├── cubeBrain.test.ts            # Unit tests for CubeBrain reinforcement learning
+│   ├── helpers.ts                   # Shared test helpers (deterministic random sequence generator)
+│   ├── progressionAndDeath.test.ts  # Unit tests for BPM ramp-up, streak/death, and tuning
+│   ├── rhythm.test.ts               # Unit tests for BeatClock and RhythmGameEngine
+│   ├── smoke.test.ts                # Minimal Vitest smoke test
+│   └── telemetry.test.ts            # Unit tests for timing telemetry, BPM bands, and run history
 ├── audio/
-│   └── metronome.ts      # Web Audio API lookahead metronome scheduler
+│   └── metronome.ts                 # Web Audio API lookahead metronome scheduler
 ├── rhythm/
-│   ├── beatClock.ts      # Tempo-change-safe beat clock driven by AudioContext time
-│   └── gameEngine.ts     # Jump/rest alternation, cycle colors, and ±120 ms hit judgment
-├── main.ts               # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
-└── styles.css            # Full-viewport dark canvas and HUD overlay styling
+│   ├── beatClock.ts                 # Tempo-change-safe beat clock driven by AudioContext time
+│   ├── cubeBrain.ts                 # Reinforcement-learning green/red color selector
+│   ├── gameEngine.ts                # Jump/rest alternation, BPM ramp, streak/death, and ±120 ms hit judgment
+│   ├── streakTracker.ts             # Bounded streak/health meter, combo counter, and death threshold tracker
+│   ├── telemetry.ts                 # Live run telemetry, BPM-bucketed stats, and persisted run history store
+│   └── tuning.ts                    # Balance tuning schema, defaults, and sanitization invariants
+├── ui/
+│   ├── dom.ts                       # Shared DOM lookup helper
+│   ├── format.ts                    # Shared UI formatting helpers
+│   ├── telemetryPanel.ts            # Collapsible Run Telemetry drawer and JSON export controller
+│   └── tunerPanel.ts                # Collapsible Balance Tuners drawer and Spacebar-safe input bindings
+├── main.ts                          # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
+└── styles.css                       # Full-viewport dark canvas, HUD, and side-drawer styling
 ```
 
 ## CI/CD & GitHub Pages PR Previews
