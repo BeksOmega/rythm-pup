@@ -1,9 +1,11 @@
 import { BeatClock, DEFAULT_BPM } from './beatClock';
 import {
   type ActiveBoxColor,
+  type BehaviorType,
   CubeBrain,
   type CubeBrainOptions,
   type CubeBrainState,
+  type TriggerType,
 } from './cubeBrain';
 import { type StreakState, StreakTracker } from './streakTracker';
 import {
@@ -20,7 +22,13 @@ import {
   sanitizeGameTuning,
 } from './tuning';
 
-export type { ActiveBoxColor, GameTuningConfig, StreakState };
+export type {
+  ActiveBoxColor,
+  BehaviorType,
+  GameTuningConfig,
+  StreakState,
+  TriggerType,
+};
 
 export const HIT_WINDOW_MS = 120;
 
@@ -52,6 +60,10 @@ export interface JudgmentResult {
   targetBeat: number;
   /** The box color for the evaluated cycle. */
   boxColor: ActiveBoxColor;
+  /** The active trigger for the evaluated cycle. */
+  trigger: TriggerType;
+  /** The pup's reaction behavior for the evaluated cycle. */
+  behavior: BehaviorType;
   /** Updated cumulative score. */
   score: number;
   /** Snapshot of the cube brain's learned probabilities after this judgment. */
@@ -71,8 +83,16 @@ export interface EngineTickResult {
   currentBpm: number;
   /** Beat index of a green landing beat missed on this tick, or null. */
   missedGreenBeat: number | null;
+  /** Trigger of the missed green beat on this tick, or null. */
+  missedTrigger: TriggerType | null;
+  /** Behavior of the missed green beat on this tick, or null. */
+  missedBehavior: BehaviorType | null;
   /** Beat index of a red landing beat successfully avoided on this tick, or null. */
   avoidedRedBeat: number | null;
+  /** Trigger of the avoided red beat on this tick, or null. */
+  avoidedTrigger: TriggerType | null;
+  /** Behavior of the avoided red beat on this tick, or null. */
+  avoidedBehavior: BehaviorType | null;
   /** Signed streak delta from red avoid (if any). */
   avoidedRedDelta: number;
   /** Current streak / health state. */
@@ -90,6 +110,10 @@ export interface VisualState {
   jumpHeight: number;
   /** Current box color: neutral when idle/pre-beat-0, green/red per 2-beat cycle. */
   boxColor: BoxColor;
+  /** Active trigger for the current 2-beat cycle, or null when idle. */
+  trigger: TriggerType | null;
+  /** Active pup reaction behavior for the current 2-beat cycle, or null when idle. */
+  behavior: BehaviorType | null;
   /** Visual metronome pulse strength in [0, 1], peaking at the start of every beat. */
   beatPulse: number;
 }
@@ -99,11 +123,15 @@ const IDLE_VISUAL_STATE: VisualState = {
   isLandingBeat: false,
   jumpHeight: 0,
   boxColor: 'neutral',
+  trigger: null,
+  behavior: null,
   beatPulse: 0,
 };
 
 interface CycleState {
   index: number;
+  trigger: TriggerType;
+  behavior: BehaviorType;
   color: ActiveBoxColor;
   judged: boolean;
   resolved: boolean;
@@ -358,7 +386,11 @@ export class RhythmGameEngine {
       bpmChanged: false,
       currentBpm: this.clock.getBpm(),
       missedGreenBeat: null,
+      missedTrigger: null,
+      missedBehavior: null,
       avoidedRedBeat: null,
+      avoidedTrigger: null,
+      avoidedBehavior: null,
       avoidedRedDelta: 0,
       streak: this.streakTracker.getState(),
       justDied: false,
@@ -382,9 +414,14 @@ export class RhythmGameEngine {
       this.streakTracker.getState().normalized,
     );
 
-    const missedGreenBeat = this.consumeMissedGreenBeat(timeSec);
+    const missedGreen = this.consumeMissedGreenCycle(timeSec);
     if (this.status === 'dead') {
-      return buildResult({ missedGreenBeat, justDied: true });
+      return buildResult({
+        missedGreenBeat: missedGreen?.beat ?? null,
+        missedTrigger: missedGreen?.trigger ?? null,
+        missedBehavior: missedGreen?.behavior ?? null,
+        justDied: true,
+      });
     }
 
     const avoidedRed = this.consumeAvoidedRedBeat(timeSec);
@@ -410,8 +447,12 @@ export class RhythmGameEngine {
 
     return buildResult({
       bpmChanged,
-      missedGreenBeat,
+      missedGreenBeat: missedGreen?.beat ?? null,
+      missedTrigger: missedGreen?.trigger ?? null,
+      missedBehavior: missedGreen?.behavior ?? null,
       avoidedRedBeat: avoidedRed?.beat ?? null,
+      avoidedTrigger: avoidedRed?.trigger ?? null,
+      avoidedBehavior: avoidedRed?.behavior ?? null,
       avoidedRedDelta: avoidedRed?.delta ?? 0,
     });
   }
@@ -430,7 +471,7 @@ export class RhythmGameEngine {
     }
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
-    const boxColor = this.getOrCreateCycle(cycleIndex).color;
+    const cycle = this.getOrCreateCycle(cycleIndex);
     const jumpHeight = beat.isJumpBeat ? computeJumpHeight(beat.phase) : 0;
     const beatPulse = Math.max(0, 1 - beat.phase * 4);
 
@@ -438,7 +479,9 @@ export class RhythmGameEngine {
       isJumpBeat: beat.isJumpBeat,
       isLandingBeat: beat.isLandingBeat,
       jumpHeight,
-      boxColor,
+      boxColor: cycle.color,
+      trigger: cycle.trigger,
+      behavior: cycle.behavior,
       beatPulse,
     };
   }
@@ -469,7 +512,7 @@ export class RhythmGameEngine {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
-      this.brain.reinforce(cycle.color);
+      this.brain.reinforce(cycle.trigger, cycle.behavior);
       if (cycle.color === 'green') {
         this.score += 1;
         outcome = 'hit';
@@ -511,6 +554,8 @@ export class RhythmGameEngine {
       offsetMs,
       targetBeat,
       boxColor: cycle.color,
+      trigger: cycle.trigger,
+      behavior: cycle.behavior,
       score: this.score,
       brain: this.brain.getState(),
       streakDelta,
@@ -525,12 +570,23 @@ export class RhythmGameEngine {
    * streak penalty, returning the missed beat index at most once per beat.
    */
   consumeMissedGreenBeat(timeSec: number): number | null {
+    return this.consumeMissedGreenCycle(timeSec)?.beat ?? null;
+  }
+
+  private consumeMissedGreenCycle(timeSec: number): {
+    beat: number;
+    trigger: TriggerType;
+    behavior: BehaviorType;
+  } | null {
     const expired = this.consumeExpiredCycle(timeSec, 'green');
     if (!expired) {
       return null;
     }
 
-    this.brain.penalizeMissedGreen();
+    this.brain.penalizeMissedGreen(
+      expired.cycle.trigger,
+      expired.cycle.behavior,
+    );
     const res = this.streakTracker.recordMissedGreen();
     this.telemetry.recordMissedGreen({
       bpm: this.clock.getBpm(),
@@ -542,16 +598,23 @@ export class RhythmGameEngine {
     if (res.state.isDead) {
       this.triggerDeath('missed-green', timeSec);
     }
-    return expired.beat;
+    return {
+      beat: expired.beat,
+      trigger: expired.cycle.trigger,
+      behavior: expired.cycle.behavior,
+    };
   }
 
   /**
    * Checks whether a red landing beat has passed its +120 ms window without
    * being pressed. Applies `redAvoidGain` at most once per red beat.
    */
-  private consumeAvoidedRedBeat(
-    timeSec: number,
-  ): { beat: number; delta: number } | null {
+  private consumeAvoidedRedBeat(timeSec: number): {
+    beat: number;
+    trigger: TriggerType;
+    behavior: BehaviorType;
+    delta: number;
+  } | null {
     const expired = this.consumeExpiredCycle(timeSec, 'red');
     if (!expired) {
       return null;
@@ -565,13 +628,18 @@ export class RhythmGameEngine {
       timeSec,
       beatsElapsed: Math.max(0, expired.beatFloat),
     });
-    return { beat: expired.beat, delta: res.delta };
+    return {
+      beat: expired.beat,
+      trigger: expired.cycle.trigger,
+      behavior: expired.cycle.behavior,
+      delta: res.delta,
+    };
   }
 
   private consumeExpiredCycle(
     timeSec: number,
     color: ActiveBoxColor,
-  ): { beat: number; beatFloat: number } | null {
+  ): { beat: number; beatFloat: number; cycle: CycleState } | null {
     if (!this.isRunning()) {
       return null;
     }
@@ -588,7 +656,7 @@ export class RhythmGameEngine {
     const elapsedMs = (timeSec - targetTimeSec) * 1000;
     if (elapsedMs > HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.resolved = true;
-      return { beat: latestOddBeat, beatFloat };
+      return { beat: latestOddBeat, beatFloat, cycle };
     }
 
     return null;
@@ -638,13 +706,17 @@ export class RhythmGameEngine {
     if (existing) {
       return existing;
     }
+    const trigger = this.brain.chooseTrigger();
+    const reaction = this.brain.chooseBehavior(trigger);
     const next: CycleState = {
       index: cycleIndex,
-      color: this.brain.chooseColor(),
+      trigger,
+      behavior: reaction.behavior,
+      color: reaction.color,
       judged: false,
       resolved: false,
     };
-    this.telemetry.recordBoxSpawn(next.color);
+    this.telemetry.recordBoxSpawn(next.color, next.trigger, next.behavior);
     this.previousCycle = this.currentCycle;
     this.currentCycle = next;
     return next;

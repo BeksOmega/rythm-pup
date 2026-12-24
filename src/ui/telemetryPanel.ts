@@ -1,9 +1,16 @@
+import {
+  BEHAVIOR_LABELS,
+  TRIGGER_LABELS,
+  TRIGGERS,
+  type TriggerType,
+} from '../rhythm/behaviors';
 import type { DeathReason } from '../rhythm/gameEngine';
 import type {
   BpmBandStats,
   CompletedRunRecord,
   TelemetryExportPayload,
   TelemetrySnapshot,
+  TriggerTelemetrySnapshot,
 } from '../rhythm/telemetry';
 import type { GameTuningConfig } from '../rhythm/tuning';
 import { getRequiredElement } from './dom';
@@ -158,6 +165,55 @@ function renderBpmBands(
   tbody.replaceChildren(fragment);
 }
 
+function renderTriggerBreakdown(
+  container: HTMLDivElement,
+  triggers: Record<TriggerType, TriggerTelemetrySnapshot>,
+): void {
+  const fragment = document.createDocumentFragment();
+  for (const trigger of TRIGGERS) {
+    const info = triggers[trigger];
+    const greenPct = Math.round(info.greenProbability * 100);
+    const redPct = 100 - greenPct;
+
+    const card = document.createElement('div');
+    card.className = 'tel-trigger-card';
+
+    const head = document.createElement('div');
+    head.className = 'tel-trigger-head';
+
+    const name = document.createElement('span');
+    name.className = 'tel-trigger-name';
+    name.textContent = TRIGGER_LABELS[trigger];
+
+    const prob = document.createElement('span');
+    prob.className = 'tel-trigger-prob';
+    prob.textContent = `G ${greenPct}% / R ${redPct}% (${info.spawnedCount}x)`;
+
+    head.append(name, prob);
+
+    const bar = document.createElement('div');
+    bar.className = 'tel-split-bar';
+    const fill = document.createElement('div');
+    fill.className = 'tel-split-bar-green';
+    fill.style.width = `${greenPct}%`;
+    bar.appendChild(fill);
+
+    const chips = document.createElement('div');
+    chips.className = 'tel-trigger-behaviors';
+    for (const entry of info.behaviors) {
+      const chip = document.createElement('span');
+      chip.className = `tel-behavior-chip ${entry.color === 'green' ? 'is-green' : 'is-red'}`;
+      const pct = Math.round(entry.probability * 100);
+      chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} ${pct}%`;
+      chips.appendChild(chip);
+    }
+
+    card.append(head, bar, chips);
+    fragment.appendChild(card);
+  }
+  container.replaceChildren(fragment);
+}
+
 function renderRunHistory(
   listEl: HTMLDivElement,
   countEl: HTMLSpanElement,
@@ -297,6 +353,8 @@ export function initTelemetryPanel(
   const brainSpawnBar = getRequiredElement<HTMLDivElement>(
     'tel-brain-spawn-bar',
   );
+  const brainTriggersEl =
+    getRequiredElement<HTMLDivElement>('tel-brain-triggers');
 
   // Run history
   const historyCountEl =
@@ -376,6 +434,7 @@ export function initTelemetryPanel(
       brainSpawnText.textContent = 'No boxes spawned yet';
       brainSpawnBar.style.width = '50%';
     }
+    renderTriggerBreakdown(brainTriggersEl, brainContext.triggers);
 
     // Run History (only rebuild DOM when history changes)
     const latestRunId = history[0]?.id ?? null;

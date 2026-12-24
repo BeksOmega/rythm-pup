@@ -59,9 +59,9 @@ describe('computeTimingMetrics & BPM band helpers', () => {
 describe('RhythmGameEngine telemetry tracking', () => {
   it('tracks Green Hit %, Red Avoid %, off-beat %, timing offsets, net streak delta per 10 beats, and Cube Brain spawns', () => {
     // 120 BPM => 0.5s per beat. Odd landing beats: 1 (0.5s), 3 (1.5s), 5 (2.5s), 7 (3.5s)
-    // Cycles: 0=green, 1=red, 2=green, 3=red
+    // Cycles: 0=person/green, 1=tree/red, 2=squirrel/green, 3=person/red
     const engine = new RhythmGameEngine({
-      random: createSequenceRandom([0.1, 0.9, 0.1, 0.9]),
+      random: createSequenceRandom([0.0, 0.1, 0.4, 0.9, 0.8, 0.1, 0.0, 0.9]),
       historyStorage: null,
       tuning: {
         startingBpm: 120,
@@ -149,6 +149,15 @@ describe('RhythmGameEngine telemetry tracking', () => {
     expect(tel.brainContext.greenProbability).toBe(
       engine.getBrainState().greenProbability,
     );
+    expect(
+      tel.brainContext.triggers.person.spawnedCount,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      tel.brainContext.triggers.tree.spawnedRedCount,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      tel.brainContext.triggers.squirrel.spawnedGreenCount,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('buckets performance across BPM bands and records BPM at first miss and BPM at death', () => {

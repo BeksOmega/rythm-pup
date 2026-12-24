@@ -1,4 +1,10 @@
-import type { ActiveBoxColor, CubeBrainState } from './cubeBrain';
+import {
+  type ActiveBoxColor,
+  type BehaviorType,
+  TRIGGERS,
+  type TriggerType,
+} from './behaviors';
+import type { CubeBrainState } from './cubeBrain';
 import type { DeathReason, HitOutcome, RunStats } from './gameEngine';
 import type { GameTuningConfig } from './tuning';
 
@@ -74,6 +80,23 @@ export interface StreakDynamicsSnapshot {
   deathReason: DeathReason | null;
 }
 
+export interface TriggerBehaviorTelemetrySnapshot {
+  behavior: BehaviorType;
+  color: ActiveBoxColor;
+  probability: number;
+  spawnedCount: number;
+}
+
+export interface TriggerTelemetrySnapshot {
+  trigger: TriggerType;
+  greenProbability: number;
+  redProbability: number;
+  spawnedCount: number;
+  spawnedGreenCount: number;
+  spawnedRedCount: number;
+  behaviors: readonly TriggerBehaviorTelemetrySnapshot[];
+}
+
 export interface BrainContextSnapshot {
   greenProbability: number;
   redProbability: number;
@@ -82,6 +105,7 @@ export interface BrainContextSnapshot {
   totalSpawnedBoxes: number;
   actualGreenRate: number | null;
   actualRedRate: number | null;
+  triggers: Record<TriggerType, TriggerTelemetrySnapshot>;
 }
 
 export interface TelemetrySnapshot {
@@ -221,6 +245,19 @@ export class RunTelemetryTracker {
 
   private spawnedGreenCount = 0;
   private spawnedRedCount = 0;
+  private spawnedByTrigger: Record<
+    TriggerType,
+    {
+      total: number;
+      green: number;
+      red: number;
+      byBehavior: Partial<Record<BehaviorType, number>>;
+    }
+  > = {
+    person: { total: 0, green: 0, red: 0, byBehavior: {} },
+    tree: { total: 0, green: 0, red: 0, byBehavior: {} },
+    squirrel: { total: 0, green: 0, red: 0, byBehavior: {} },
+  };
 
   constructor(startTimeSec?: number, initialStreakNormalized = 0.5) {
     for (const def of BPM_BAND_DEFINITIONS) {
@@ -236,11 +273,28 @@ export class RunTelemetryTracker {
     this.inDangerZone = initialStreakNormalized <= DANGER_ZONE_THRESHOLD;
   }
 
-  recordBoxSpawn(color: ActiveBoxColor): void {
+  recordBoxSpawn(
+    color: ActiveBoxColor,
+    trigger?: TriggerType,
+    behavior?: BehaviorType,
+  ): void {
     if (color === 'green') {
       this.spawnedGreenCount += 1;
     } else {
       this.spawnedRedCount += 1;
+    }
+
+    if (trigger) {
+      const bucket = this.spawnedByTrigger[trigger];
+      bucket.total += 1;
+      if (color === 'green') {
+        bucket.green += 1;
+      } else {
+        bucket.red += 1;
+      }
+      if (behavior) {
+        bucket.byBehavior[behavior] = (bucket.byBehavior[behavior] ?? 0) + 1;
+      }
     }
   }
 
@@ -403,6 +457,27 @@ export class RunTelemetryTracker {
     });
 
     const totalSpawnedBoxes = this.spawnedGreenCount + this.spawnedRedCount;
+    const triggers = Object.fromEntries(
+      TRIGGERS.map((trigger) => {
+        const brainTrigger = brainState.triggers[trigger];
+        const spawned = this.spawnedByTrigger[trigger];
+        const snapshot: TriggerTelemetrySnapshot = {
+          trigger,
+          greenProbability: brainTrigger.greenProbability,
+          redProbability: brainTrigger.redProbability,
+          spawnedCount: spawned.total,
+          spawnedGreenCount: spawned.green,
+          spawnedRedCount: spawned.red,
+          behaviors: brainTrigger.behaviors.map((entry) => ({
+            behavior: entry.behavior,
+            color: entry.color,
+            probability: entry.probability,
+            spawnedCount: spawned.byBehavior[entry.behavior] ?? 0,
+          })),
+        };
+        return [trigger, snapshot];
+      }),
+    ) as Record<TriggerType, TriggerTelemetrySnapshot>;
 
     return {
       actions: {
@@ -454,6 +529,7 @@ export class RunTelemetryTracker {
           totalSpawnedBoxes > 0
             ? this.spawnedRedCount / totalSpawnedBoxes
             : null,
+        triggers,
       },
     };
   }

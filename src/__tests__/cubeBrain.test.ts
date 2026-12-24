@@ -10,183 +10,238 @@ import {
 } from '../rhythm/cubeBrain';
 
 describe('CubeBrain', () => {
-  it('starts neutral at 50/50 green vs. red with +6% green, -18% red, and -4% missed green steps', () => {
+  it('starts neutral at 50/50 good vs. bad for every trigger with expected default steps', () => {
     const brain = new CubeBrain();
+    const state = brain.getState();
 
-    expect(brain.getState()).toEqual({
-      greenProbability: DEFAULT_INITIAL_GREEN_PROBABILITY,
-      redProbability: 0.5,
-    });
+    expect(state.greenProbability).toBe(DEFAULT_INITIAL_GREEN_PROBABILITY);
+    expect(state.redProbability).toBe(0.5);
     expect(brain.greenReinforcementStep).toBe(0.06);
     expect(brain.redReinforcementStep).toBe(0.18);
     expect(brain.greenMissStep).toBe(0.04);
-  });
 
-  it('reinforces green by +6% on green hits and increases green selection likelihood', () => {
-    const brain = new CubeBrain({ random: () => 0.55 });
-
-    // At 50% green, RNG 0.55 selects red
-    expect(brain.chooseColor()).toBe('red');
-
-    // Reinforcing green increases probability from 0.50 -> 0.56
-    brain.reinforce('green');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5 + DEFAULT_GREEN_REINFORCEMENT_STEP,
-      redProbability: 0.5 - DEFAULT_GREEN_REINFORCEMENT_STEP,
+    expect(state.triggers.person).toEqual({
+      trigger: 'person',
+      greenProbability: 0.5,
+      redProbability: 0.5,
+      behaviors: [
+        { behavior: 'wag', color: 'green', probability: 0.5 },
+        { behavior: 'bark', color: 'red', probability: 0.25 },
+        { behavior: 'pee', color: 'red', probability: 0.25 },
+      ],
     });
 
-    // Now RNG 0.55 < 0.56 selects green
-    expect(brain.chooseColor()).toBe('green');
+    expect(state.triggers.tree).toEqual({
+      trigger: 'tree',
+      greenProbability: 0.5,
+      redProbability: 0.5,
+      behaviors: [
+        { behavior: 'sniff', color: 'green', probability: 0.25 },
+        { behavior: 'pee', color: 'green', probability: 0.25 },
+        { behavior: 'zoomies', color: 'red', probability: 0.5 },
+      ],
+    });
+
+    expect(state.triggers.squirrel).toEqual({
+      trigger: 'squirrel',
+      greenProbability: 0.5,
+      redProbability: 0.5,
+      behaviors: [
+        { behavior: 'sniff', color: 'green', probability: 0.5 },
+        { behavior: 'zoomies', color: 'red', probability: 0.25 },
+        { behavior: 'bark', color: 'red', probability: 0.25 },
+      ],
+    });
   });
 
-  it('never pushes red above 50% when starting at 50/50 under red reinforcement or missed green', () => {
+  it('reinforces good behavior under one trigger independently of other triggers', () => {
+    const brain = new CubeBrain({ random: () => 0.52 });
+
+    // At 50% good on Tree, roll 0.52 selects zoomies (red)
+    expect(brain.chooseBehavior('tree')).toEqual({
+      trigger: 'tree',
+      behavior: 'zoomies',
+      color: 'red',
+    });
+
+    // Reinforcing pee on Tree increases Tree's pee (+6%) and Tree's greenProbability (0.50 -> 0.56)
+    brain.reinforce('tree', 'pee');
+
+    const treeState = brain.getTriggerState('tree');
+    expect(treeState.greenProbability).toBe(
+      0.5 + DEFAULT_GREEN_REINFORCEMENT_STEP,
+    );
+    expect(treeState.redProbability).toBe(
+      0.5 - DEFAULT_GREEN_REINFORCEMENT_STEP,
+    );
+    expect(treeState.behaviors).toEqual([
+      { behavior: 'sniff', color: 'green', probability: 0.25 },
+      { behavior: 'pee', color: 'green', probability: 0.31 },
+      { behavior: 'zoomies', color: 'red', probability: 0.44 },
+    ]);
+
+    // Roll 0.52 now lands inside Tree's pee bucket (0.25..0.56)
+    expect(brain.chooseBehavior('tree')).toEqual({
+      trigger: 'tree',
+      behavior: 'pee',
+      color: 'green',
+    });
+
+    // Person (including pee on Person) and Squirrel remain completely unaffected
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('person').behaviors).toEqual([
+      { behavior: 'wag', color: 'green', probability: 0.5 },
+      { behavior: 'bark', color: 'red', probability: 0.25 },
+      { behavior: 'pee', color: 'red', probability: 0.25 },
+    ]);
+    expect(brain.getTriggerState('squirrel').greenProbability).toBe(0.5);
+  });
+
+  it('never pushes bad probability above 50% at the floor under bad reinforcement or missed good', () => {
     const brain = new CubeBrain({ random: () => 0.45 });
 
-    // At 50% green, RNG 0.45 selects green
-    expect(brain.chooseColor()).toBe('green');
+    expect(brain.chooseBehavior('person').color).toBe('green');
 
-    // Reinforcing red at 50/50 keeps green at 0.50 / red at 0.50
-    brain.reinforce('red');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
-    });
-    expect(brain.chooseColor()).toBe('green');
+    brain.reinforce('person', 'bark');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('person').redProbability).toBe(0.5);
 
-    // Penalizing a missed green at 50/50 also keeps green at 0.50 / red at 0.50
-    brain.penalizeMissedGreen();
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
-    });
+    brain.penalizeMissedGreen('person', 'wag');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('person').redProbability).toBe(0.5);
+    expect(brain.chooseBehavior('person').color).toBe('green');
   });
 
-  it('pulls trained green probability back down by -18% on red hits and clamps at 50/50', () => {
+  it('pulls trained good probability back down by -18% on bad hits toward that bad behavior and clamps at 50/50', () => {
     const brain = new CubeBrain({ random: () => 0.75 });
 
-    // Train green to 90% cap: 0.50 -> 0.56 -> ... -> 0.90
+    // Train Person -> wag to 90% cap
     for (let i = 0; i < 7; i += 1) {
-      brain.reinforce('green');
+      brain.reinforce('person', 'wag');
     }
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.9,
-      redProbability: 0.1,
-    });
-    expect(brain.chooseColor()).toBe('green');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.9);
+    expect(brain.getTriggerState('person').redProbability).toBe(0.1);
+    expect(brain.chooseBehavior('person').behavior).toBe('wag');
 
-    // Reinforcing red drops green probability by -18%: 0.90 -> 0.72 (red 0.10 -> 0.28)
-    brain.reinforce('red');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.9 - DEFAULT_RED_REINFORCEMENT_STEP,
-      redProbability: 0.28,
-    });
-    // Now RNG 0.75 >= 0.72 selects red
-    expect(brain.chooseColor()).toBe('red');
+    // Reinforcing bark drops good 0.90 -> 0.72 and adds +0.18 directly to bark (0.05 -> 0.23)
+    brain.reinforce('person', 'bark');
+    const afterBark = brain.getTriggerState('person');
+    expect(afterBark.greenProbability).toBe(
+      0.9 - DEFAULT_RED_REINFORCEMENT_STEP,
+    );
+    expect(afterBark.redProbability).toBe(0.28);
+    expect(
+      afterBark.behaviors.find((b) => b.behavior === 'bark')?.probability,
+    ).toBeCloseTo(0.23, 6);
+    expect(
+      afterBark.behaviors.find((b) => b.behavior === 'pee')?.probability,
+    ).toBeCloseTo(0.05, 6);
 
-    // Another red hit drops green probability 0.72 -> 0.54 (red 0.46)
-    brain.reinforce('red');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.54,
-      redProbability: 0.46,
-    });
-
-    // Additional red reinforcements pull green back to 0.50 and clamp there (red capped at 50%)
-    brain.reinforce('red');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
+    // Roll 0.75 >= 0.72 now selects bark
+    expect(brain.chooseBehavior('person')).toEqual({
+      trigger: 'person',
+      behavior: 'bark',
+      color: 'red',
     });
 
-    brain.reinforce('red');
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
-    });
+    // Additional bad hits clamp total good at 0.50
+    brain.reinforce('person', 'pee');
+    brain.reinforce('person', 'pee');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('person').redProbability).toBe(0.5);
   });
 
-  it('clamps probabilities within [0.5, 0.9] for green ([0.1, 0.5] for red)', () => {
+  it('clamps probabilities within [0.5, 0.9] per trigger and preserves exploration floor', () => {
     let rngValue = 0.95;
     const brain = new CubeBrain({ random: () => rngValue });
 
     for (let i = 0; i < 20; i += 1) {
-      brain.reinforce('green');
+      brain.reinforce('squirrel', 'sniff');
     }
-    const maxState = brain.getState();
+    const maxState = brain.getTriggerState('squirrel');
     expect(maxState.greenProbability).toBe(MAX_GREEN_PROBABILITY);
     expect(maxState.redProbability).toBeCloseTo(1 - MAX_GREEN_PROBABILITY, 6);
-    // Exploration floor still allows red when RNG >= 0.9
+    // Exploration floor still allows bad behavior when RNG >= 0.9
     rngValue = 0.95;
-    expect(brain.chooseColor()).toBe('red');
+    expect(brain.chooseBehavior('squirrel').color).toBe('red');
 
     for (let i = 0; i < 40; i += 1) {
-      brain.reinforce('red');
+      brain.reinforce('squirrel', 'bark');
     }
-    expect(brain.getState()).toEqual({
-      greenProbability: MIN_GREEN_PROBABILITY,
-      redProbability: 0.5,
-    });
-    // At 50/50 floor, RNG < 0.5 selects green and RNG >= 0.5 selects red
+    expect(brain.getTriggerState('squirrel').greenProbability).toBe(
+      MIN_GREEN_PROBABILITY,
+    );
+    expect(brain.getTriggerState('squirrel').redProbability).toBe(0.5);
+
     rngValue = 0.45;
-    expect(brain.chooseColor()).toBe('green');
+    expect(brain.chooseBehavior('squirrel').color).toBe('green');
     rngValue = 0.55;
-    expect(brain.chooseColor()).toBe('red');
+    expect(brain.chooseBehavior('squirrel').color).toBe('red');
   });
 
-  it('resets learned probability back to initial state', () => {
+  it('resets all triggers back to initial neutral probabilities', () => {
     const brain = new CubeBrain();
-    brain.reinforce('green');
-    brain.reinforce('green');
+    brain.reinforce('person', 'wag');
+    brain.reinforce('tree', 'pee');
+    brain.reinforce('squirrel', 'sniff');
     expect(brain.getState().greenProbability).toBeGreaterThan(0.5);
 
     brain.reset();
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
-    });
+    expect(brain.getState().greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.5);
+    expect(brain.getTriggerState('squirrel').greenProbability).toBe(0.5);
   });
 
-  it('lowers trained green probability by -4% on missed green beats and clamps at 50%', () => {
+  it('lowers trained good probability by -4% on missed good beats for that trigger only', () => {
     const brain = new CubeBrain();
     expect(brain.greenMissStep).toBe(DEFAULT_GREEN_MISS_STEP);
     expect(brain.greenMissStep).toBeLessThan(brain.greenReinforcementStep);
 
-    // Train green above 50% (0.50 -> 0.56)
-    brain.reinforce('green');
-    expect(brain.getState().greenProbability).toBe(0.56);
+    brain.reinforce('person', 'wag');
+    brain.reinforce('tree', 'sniff');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.56);
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.56);
 
-    // A missed green beat reduces green probability from 0.56 -> 0.52
-    brain.penalizeMissedGreen();
-    expect(brain.getState()).toEqual({
-      greenProbability: 0.52,
-      redProbability: 0.48,
-    });
+    // Missing Person -> wag dips Person 0.56 -> 0.52 while Tree stays at 0.56
+    brain.penalizeMissedGreen('person', 'wag');
+    expect(brain.getTriggerState('person').greenProbability).toBe(0.52);
+    expect(brain.getTriggerState('person').redProbability).toBe(0.48);
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.56);
 
-    // Repeated misses clamp at MIN_GREEN_PROBABILITY (0.5) so red never exceeds 50%
+    // Repeated misses clamp at MIN_GREEN_PROBABILITY (0.5)
     for (let i = 0; i < 30; i += 1) {
-      brain.penalizeMissedGreen();
+      brain.penalizeMissedGreen('person', 'wag');
     }
-    expect(brain.getState()).toEqual({
-      greenProbability: MIN_GREEN_PROBABILITY,
-      redProbability: 0.5,
-    });
+    expect(brain.getTriggerState('person').greenProbability).toBe(
+      MIN_GREEN_PROBABILITY,
+    );
   });
 
-  it('supports explicit step overrides', () => {
-    const customAsymmetricBrain = new CubeBrain({
+  it('supports explicit step overrides and uniform trigger sampling', () => {
+    const rolls = [0.0, 0.4, 0.8];
+    let idx = 0;
+    const customBrain = new CubeBrain({
       initialGreenProbability: 0.7,
       greenReinforcementStep: 0.05,
       redReinforcementStep: 0.15,
       greenMissStep: 0.02,
+      random: () => {
+        const val = rolls[idx % rolls.length] ?? 0;
+        idx += 1;
+        return val;
+      },
     });
-    expect(customAsymmetricBrain.greenReinforcementStep).toBe(0.05);
-    expect(customAsymmetricBrain.redReinforcementStep).toBe(0.15);
-    expect(customAsymmetricBrain.greenMissStep).toBe(0.02);
 
-    customAsymmetricBrain.reinforce('green');
-    expect(customAsymmetricBrain.getState().greenProbability).toBe(0.75);
-    customAsymmetricBrain.reinforce('red');
-    expect(customAsymmetricBrain.getState().greenProbability).toBe(0.6);
-    customAsymmetricBrain.penalizeMissedGreen();
-    expect(customAsymmetricBrain.getState().greenProbability).toBe(0.58);
+    expect(customBrain.chooseTrigger()).toBe('person');
+    expect(customBrain.chooseTrigger()).toBe('tree');
+    expect(customBrain.chooseTrigger()).toBe('squirrel');
+
+    customBrain.reinforce('person', 'wag');
+    expect(customBrain.getTriggerState('person').greenProbability).toBe(0.75);
+    customBrain.reinforce('person', 'bark');
+    expect(customBrain.getTriggerState('person').greenProbability).toBe(0.6);
+    customBrain.penalizeMissedGreen('person', 'wag');
+    expect(customBrain.getTriggerState('person').greenProbability).toBe(0.58);
   });
 });

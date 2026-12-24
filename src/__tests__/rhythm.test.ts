@@ -87,47 +87,60 @@ describe('Jump / rest alternation & color assignment', () => {
     expect(computeJumpHeight(1)).toBe(0);
   });
 
-  it('alternates jump (even beats) and rest (odd beats) and persists cycle color', () => {
-    // 0.1 -> green (cycle 0), 0.9 -> red (cycle 1)
+  it('alternates jump (even beats) and rest (odd beats) and persists cycle trigger, behavior, and color', () => {
+    // Cycle 0: trigger 0.0 -> person, behavior 0.1 -> wag (green)
+    // Cycle 1: trigger 0.4 -> tree, behavior 0.9 -> zoomies (red)
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.1, 0.9]),
+      random: createSequenceRandom([0.0, 0.1, 0.4, 0.9]),
     });
 
     // Neutral before starting
-    expect(engine.getVisualState(0).boxColor).toBe('neutral');
-    expect(engine.getVisualState(0).jumpHeight).toBe(0);
+    expect(engine.getVisualState(0)).toMatchObject({
+      boxColor: 'neutral',
+      trigger: null,
+      behavior: null,
+      jumpHeight: 0,
+    });
 
     engine.start(0);
 
-    // Beat 0 (even): jumping, green
+    // Beat 0 (even): jumping, Person -> wag (green)
     const beat0Mid = engine.getVisualState(0.25);
     expect(beat0Mid.isJumpBeat).toBe(true);
     expect(beat0Mid.jumpHeight).toBeCloseTo(1, 6);
     expect(beat0Mid.boxColor).toBe('green');
+    expect(beat0Mid.trigger).toBe('person');
+    expect(beat0Mid.behavior).toBe('wag');
 
-    // Beat 1 (odd): resting on ground, still green from cycle 0
+    // Beat 1 (odd): resting on ground, still Person -> wag (green)
     const beat1Start = engine.getVisualState(0.5);
     expect(beat1Start.isJumpBeat).toBe(false);
     expect(beat1Start.isLandingBeat).toBe(true);
     expect(beat1Start.jumpHeight).toBe(0);
     expect(beat1Start.boxColor).toBe('green');
+    expect(beat1Start.trigger).toBe('person');
+    expect(beat1Start.behavior).toBe('wag');
 
     const beat1Mid = engine.getVisualState(0.75);
     expect(beat1Mid.jumpHeight).toBe(0);
     expect(beat1Mid.boxColor).toBe('green');
 
-    // Beat 2 (even): new jump, red (cycle 1)
+    // Beat 2 (even): new jump, Tree -> zoomies (red)
     const beat2Mid = engine.getVisualState(1.25);
     expect(beat2Mid.isJumpBeat).toBe(true);
     expect(beat2Mid.jumpHeight).toBeCloseTo(1, 6);
     expect(beat2Mid.boxColor).toBe('red');
+    expect(beat2Mid.trigger).toBe('tree');
+    expect(beat2Mid.behavior).toBe('zoomies');
 
-    // Beat 3 (odd): resting, stays red
+    // Beat 3 (odd): resting, stays Tree -> zoomies (red)
     const beat3Mid = engine.getVisualState(1.75);
     expect(beat3Mid.isLandingBeat).toBe(true);
     expect(beat3Mid.jumpHeight).toBe(0);
     expect(beat3Mid.boxColor).toBe('red');
+    expect(beat3Mid.trigger).toBe('tree');
+    expect(beat3Mid.behavior).toBe('zoomies');
   });
 
   it('finds the nearest odd landing beat correctly', () => {
@@ -263,7 +276,7 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
   it('still reports a missed green beat if a late frame advances into the next cycle', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120, // beat 1 at t = 0.500s, beat 2 at t = 1.000s
-      random: createSequenceRandom([0.1, 0.9]), // cycle 0 green, cycle 1 red
+      random: createSequenceRandom([0.0, 0.1, 0.0, 0.9]), // cycle 0 green, cycle 1 red
     });
     engine.start(0);
 
@@ -306,12 +319,13 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
 });
 
 describe('CubeBrain integration with RhythmGameEngine', () => {
-  it('reinforces green on green hits and shifts future cycle selection', () => {
-    // Cycle 0 rolls 0.2 -> green (since 0.2 < 0.5).
-    // After hitting green (0.5 -> 0.6), cycle 1 rolls 0.55 -> green (since 0.55 < 0.6)!
+  it('reinforces good behavior per trigger and shifts future cycle selection for that trigger only', () => {
+    // Cycle 0: trigger 0.0 (person), behavior 0.2 -> wag (green). Hit raises person green 0.5 -> 0.6.
+    // Cycle 1: trigger 0.0 (person), behavior 0.55 -> wag (green, since 0.55 < 0.6).
+    // Cycle 2: trigger 0.4 (tree), behavior 0.55 -> zoomies (red, since tree is still at 0.5!).
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.2, 0.55]),
+      random: createSequenceRandom([0.0, 0.2, 0.0, 0.55, 0.4, 0.55]),
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -319,27 +333,42 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
     engine.start(0);
 
-    expect(engine.getBrainState().greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
 
     const hit0 = engine.judgePress(0.5);
     expect(hit0).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
+      trigger: 'person',
+      behavior: 'wag',
       score: 1,
     });
-    expect(hit0.brain.greenProbability).toBe(0.6);
+    expect(hit0.brain.triggers.person.greenProbability).toBe(0.6);
+    expect(hit0.brain.triggers.tree.greenProbability).toBe(0.5);
 
-    // Cycle 1 (beat 2 at t = 1.0s) uses updated 0.6 green probability -> 0.55 becomes green
-    expect(engine.getVisualState(1.25).boxColor).toBe('green');
+    // Cycle 1 (person) uses updated 0.6 green probability -> 0.55 becomes wag (green)
+    expect(engine.getVisualState(1.25)).toMatchObject({
+      trigger: 'person',
+      behavior: 'wag',
+      boxColor: 'green',
+    });
+
+    // Cycle 2 (tree) is still untrained at 0.5 -> 0.55 becomes zoomies (red)
+    expect(engine.getVisualState(2.25)).toMatchObject({
+      trigger: 'tree',
+      behavior: 'zoomies',
+      boxColor: 'red',
+    });
   });
 
   it('reinforces red on on-beat red presses (wrong-color) without awarding points or exceeding 50% red', () => {
-    // Cycle 0 rolls 0.2 -> green (0.2 < 0.5). Hitting green raises greenProb 0.5 -> 0.6.
-    // Cycle 1 rolls 0.8 -> red (0.8 >= 0.6). Pressing on red lowers greenProb 0.6 -> 0.5.
-    // Cycle 2 rolls 0.55 -> red (0.55 >= 0.5). Pressing on red keeps greenProb clamped at 0.5 (50% red cap).
+    // All 3 cycles roll trigger 0.0 (person):
+    // Cycle 0: behavior 0.2 -> wag (green). Hit raises person greenProb 0.5 -> 0.6.
+    // Cycle 1: behavior 0.8 -> pee (red). Press lowers person greenProb 0.6 -> 0.5.
+    // Cycle 2: behavior 0.55 -> bark (red). Press keeps person greenProb clamped at 0.5.
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.2, 0.8, 0.55]),
+      random: createSequenceRandom([0.0, 0.2, 0.0, 0.8, 0.0, 0.55]),
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -351,18 +380,21 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(greenHit).toMatchObject({
       outcome: 'hit',
       boxColor: 'green',
+      trigger: 'person',
+      behavior: 'wag',
       score: 1,
     });
-    expect(greenHit.brain.greenProbability).toBe(0.6);
+    expect(greenHit.brain.triggers.person.greenProbability).toBe(0.6);
 
     const redPressPullback = engine.judgePress(1.5);
     expect(redPressPullback).toMatchObject({
       outcome: 'wrong-color',
       boxColor: 'red',
+      trigger: 'person',
       score: 1,
     });
-    expect(redPressPullback.brain.greenProbability).toBe(0.5);
-    expect(redPressPullback.brain.redProbability).toBe(0.5);
+    expect(redPressPullback.brain.triggers.person.greenProbability).toBe(0.5);
+    expect(redPressPullback.brain.triggers.person.redProbability).toBe(0.5);
 
     // Cycle 2 uses updated 0.5 green probability -> 0.55 becomes red
     expect(engine.getVisualState(2.25).boxColor).toBe('red');
@@ -374,14 +406,14 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       boxColor: 'red',
       score: 1,
     });
-    expect(redPressAtFloor.brain.greenProbability).toBe(0.5);
-    expect(redPressAtFloor.brain.redProbability).toBe(0.5);
+    expect(redPressAtFloor.brain.triggers.person.greenProbability).toBe(0.5);
+    expect(redPressAtFloor.brain.triggers.person.redProbability).toBe(0.5);
   });
 
   it('does not reinforce on too-early, too-late, or duplicate presses, and penalizes missed green beats once', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: () => 0.1, // always green
+      random: () => 0.1, // always person -> wag (green)
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -390,49 +422,50 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
     engine.start(0);
 
-    // Train green above 50% on cycle 0 (0.50 -> 0.60) so a subsequent miss dip is observable
+    // Train person green above 50% on cycle 0 (0.50 -> 0.60) so a subsequent miss dip is observable
     const initialHit = engine.judgePress(0.5);
     expect(initialHit.outcome).toBe('hit');
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
     // Off-beat presses on cycle 1 (beat 3 at t = 1.5s) do not alter probability
     const early = engine.judgePress(1.5 - 0.15);
     expect(early.outcome).toBe('too-early');
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
     const late = engine.judgePress(1.5 + 0.15);
     expect(late.outcome).toBe('too-late');
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
-    // Missed green beat on cycle 1 lowers green probability once by greenMissStep (0.60 -> 0.56)
+    // Missed green beat on cycle 1 lowers person green probability once by greenMissStep (0.60 -> 0.56)
     expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
-    expect(engine.getBrainState().greenProbability).toBe(0.56);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.56);
 
     // Additional miss checks or another late press on the same cycle do not double-penalize
     expect(engine.consumeMissedGreenBeat(1.75)).toBeNull();
     const secondLate = engine.judgePress(1.5 + 0.2);
     expect(secondLate.outcome).toBe('too-late');
-    expect(engine.getBrainState().greenProbability).toBe(0.56);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.56);
 
     // On-beat hit on cycle 2 (beat 5 at t = 2.5s) reinforces once (0.56 -> 0.66)
     const hit = engine.judgePress(2.5);
     expect(hit.outcome).toBe('hit');
-    expect(engine.getBrainState().greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
 
     // Duplicate press on cycle 2 does not reinforce again or trigger a miss penalty
     const dup = engine.judgePress(2.52);
     expect(dup.outcome).toBe('duplicate');
-    expect(engine.getBrainState().greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
     expect(engine.consumeMissedGreenBeat(2.7)).toBeNull();
-    expect(engine.getBrainState().greenProbability).toBe(0.66);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.66);
   });
 
   it('does not penalize missed red beats and clamps repeated green misses at 50% green / 50% red', () => {
-    // Cycle 0 rolls 0.9 -> red (missed red beat should leave probability unchanged).
-    // Subsequent cycles roll 0.0 -> green (missed green beats should lower green probability down to 0.5 floor).
+    // All cycles roll trigger 0.0 (person):
+    // Cycle 0 rolls behavior 0.9 -> red (missed red beat leaves probability unchanged).
+    // Subsequent cycles roll behavior 0.0 -> green (missed green beats lower person green to 0.5 floor).
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: createSequenceRandom([0.9, 0.0, 0.0, 0.0, 0.0]),
+      random: createSequenceRandom([0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
       brainOptions: {
         initialGreenProbability: 0.6,
         greenReinforcementStep: 0.1,
@@ -445,30 +478,30 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     // Cycle 0 is red; letting its landing beat (beat 1 at t = 0.5s) pass causes no miss penalty
     expect(engine.getVisualState(0.25).boxColor).toBe('red');
     expect(engine.consumeMissedGreenBeat(0.7)).toBeNull();
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
-    // Cycle 1 is green; missing beat 3 (t = 1.5s) dips green 0.60 -> 0.54
+    // Cycle 1 is green; missing beat 3 (t = 1.5s) dips person green 0.60 -> 0.54
     expect(engine.getVisualState(1.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
-    expect(engine.getBrainState().greenProbability).toBe(0.54);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.54);
 
-    // Cycle 2 is green; missing beat 5 (t = 2.5s) dips green 0.54 -> 0.50 (clamped at 50% floor)
+    // Cycle 2 is green; missing beat 5 (t = 2.5s) dips person green 0.54 -> 0.50 (clamped at 50% floor)
     expect(engine.getVisualState(2.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(2.7)).toBe(5);
-    expect(engine.getBrainState().greenProbability).toBe(0.5);
-    expect(engine.getBrainState().redProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.redProbability).toBe(0.5);
 
-    // Cycle 3 is green; missing beat 7 (t = 3.5s) stays clamped at 0.50 (red never exceeds 50%)
+    // Cycle 3 is green; missing beat 7 (t = 3.5s) stays clamped at 0.50
     expect(engine.getVisualState(3.25).boxColor).toBe('green');
     expect(engine.consumeMissedGreenBeat(3.7)).toBe(7);
-    expect(engine.getBrainState().greenProbability).toBe(0.5);
-    expect(engine.getBrainState().redProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.redProbability).toBe(0.5);
   });
 
   it('resets the brain on engine.start() and via engine.resetBrain()', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
-      random: () => 0.1,
+      random: () => 0.1, // always person -> wag (green)
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -477,19 +510,18 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     engine.start(0);
 
     engine.judgePress(0.5);
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
     engine.resetBrain();
-    expect(engine.getBrainState().greenProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
 
     engine.judgePress(1.5);
-    expect(engine.getBrainState().greenProbability).toBe(0.6);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.6);
 
-    // Restarting the game also resets the brain to neutral 50/50
+    // Restarting the game also resets all triggers to neutral 50/50
     engine.start(10);
-    expect(engine.getBrainState()).toEqual({
-      greenProbability: 0.5,
-      redProbability: 0.5,
-    });
+    expect(engine.getBrainState().greenProbability).toBe(0.5);
+    expect(engine.getBrainState().redProbability).toBe(0.5);
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
   });
 });
