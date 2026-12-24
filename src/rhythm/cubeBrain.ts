@@ -3,14 +3,21 @@ export type ActiveBoxColor = 'green' | 'red';
 export const MIN_GREEN_PROBABILITY = 0.5;
 export const MAX_GREEN_PROBABILITY = 0.9;
 export const DEFAULT_INITIAL_GREEN_PROBABILITY = 0.5;
-export const DEFAULT_REINFORCEMENT_STEP = 0.08;
+export const DEFAULT_GREEN_REINFORCEMENT_STEP = 0.06;
+export const DEFAULT_RED_REINFORCEMENT_STEP = 0.18;
+export const DEFAULT_GREEN_MISS_STEP = 0.04;
+export const DEFAULT_REINFORCEMENT_STEP = DEFAULT_GREEN_REINFORCEMENT_STEP;
 
 export interface CubeBrainOptions {
   /** Starting probability of selecting green (default: 0.5). */
   initialGreenProbability?: number;
-  /** Probability shift applied per on-beat reinforcement (default: 0.08). */
+  /** Probability shift toward green applied per on-beat green hit (default: 0.06). */
+  greenReinforcementStep?: number;
+  /** Probability drop from green applied per on-beat red hit (default: 0.18). */
+  redReinforcementStep?: number;
+  /** Optional symmetric fallback shift applied when green/red reinforcement steps are not individually specified. */
   reinforcementStep?: number;
-  /** Smaller probability drop applied when a green landing beat is missed (default: half of reinforcementStep). */
+  /** Smaller probability drop applied when a green landing beat is missed (default: 0.04). */
   greenMissStep?: number;
   /** Injectable RNG returning a value in [0, 1) for deterministic testing. */
   random?: () => number;
@@ -36,12 +43,15 @@ function roundProbability(value: number): number {
  *
  * Models simple dog-training reinforcement:
  * - Starts neutral (50% green / 50% red).
- * - Reinforcing green shifts future color selection toward green (up to 90%).
- * - Reinforcing red or missing green pulls future color selection back toward 50/50,
- *   never letting red exceed 50% (green stays within [50%, 90%], red within [10%, 50%]).
+ * - Reinforcing green shifts future color selection toward green by +6% (up to 90%).
+ * - Reinforcing red pulls future color selection back toward 50/50 by -18%, and
+ *   missing a green beat nudges it back by -4%, never letting red exceed 50%
+ *   (green stays within [50%, 90%], red within [10%, 50%]).
  */
 export class CubeBrain {
   readonly initialGreenProbability: number;
+  readonly greenReinforcementStep: number;
+  readonly redReinforcementStep: number;
   readonly reinforcementStep: number;
   readonly greenMissStep: number;
   private readonly random: () => number;
@@ -51,9 +61,20 @@ export class CubeBrain {
   constructor(options: CubeBrainOptions = {}) {
     this.initialGreenProbability =
       options.initialGreenProbability ?? DEFAULT_INITIAL_GREEN_PROBABILITY;
-    this.reinforcementStep =
-      options.reinforcementStep ?? DEFAULT_REINFORCEMENT_STEP;
-    this.greenMissStep = options.greenMissStep ?? this.reinforcementStep / 2;
+    this.greenReinforcementStep =
+      options.greenReinforcementStep ??
+      options.reinforcementStep ??
+      DEFAULT_GREEN_REINFORCEMENT_STEP;
+    this.redReinforcementStep =
+      options.redReinforcementStep ??
+      options.reinforcementStep ??
+      DEFAULT_RED_REINFORCEMENT_STEP;
+    this.reinforcementStep = this.greenReinforcementStep;
+    this.greenMissStep =
+      options.greenMissStep ??
+      (options.reinforcementStep !== undefined
+        ? options.reinforcementStep / 2
+        : DEFAULT_GREEN_MISS_STEP);
     this.random = options.random ?? Math.random;
     this.greenProbability = this.initialGreenProbability;
   }
@@ -73,12 +94,15 @@ export class CubeBrain {
   }
 
   /**
-   * Reinforces the given color after an on-beat player hit, shifting the learned
-   * probability toward that color within [MIN_GREEN_PROBABILITY, MAX_GREEN_PROBABILITY].
+   * Reinforces the given color after an on-beat player hit (+6% green on green hit,
+   * -18% green on red hit by default), shifting the learned probability within
+   * [MIN_GREEN_PROBABILITY, MAX_GREEN_PROBABILITY].
    */
   reinforce(color: ActiveBoxColor): void {
     const delta =
-      color === 'green' ? this.reinforcementStep : -this.reinforcementStep;
+      color === 'green'
+        ? this.greenReinforcementStep
+        : -this.redReinforcementStep;
     this.shiftGreen(delta);
   }
 
