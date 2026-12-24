@@ -42,7 +42,7 @@ This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting an
 ### Guardrails
 
 - Do not disable recommended Biome rules or add inline suppressions to silence lint errors unless explicitly justified.
-- Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`).
+- Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noUncheckedSideEffectImports`).
 - Keep all existing npm scripts in `package.json` intact.
 
 ## Pre-Commit Hook Behavior
