@@ -253,9 +253,7 @@ describe('RhythmGameEngine telemetry tracking', () => {
     expect(drop.outcome).toBe('too-early');
     expect(drop.streak.normalized).toBeCloseTo(0.2, 5);
 
-    // Stay in danger zone from t = 1.0s to t = 2.0s (1.0s in danger)
-    // Hit beat 5 at t = 2.5s? Let's just sample at t = 1.5s then hit beat 3 at t = 1.5s!
-    // Wait: at t = 1.5s, beat 3 is green landing -> hit raises streak 20 -> 55 (55% > 50% recovery!)
+    // Stay in the danger zone until t = 1.5s, then hit green beat 3: streak 20 -> 55 (above the 50% recovery threshold)
     const recover = engine.judgePress(1.5);
     expect(recover.outcome).toBe('hit');
     expect(recover.streak.normalized).toBeCloseTo(0.55, 5);
