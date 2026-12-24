@@ -157,6 +157,11 @@ async function bootstrap(): Promise<void> {
   const toggleBtn = getRequiredElement<HTMLButtonElement>('toggle-btn');
   const resetBrainBtn =
     getRequiredElement<HTMLButtonElement>('reset-brain-btn');
+  const pupColorsToggleBtn = getRequiredElement<HTMLButtonElement>(
+    'pup-colors-toggle-btn',
+  );
+  const instructionsCue =
+    getRequiredElement<HTMLSpanElement>('instructions-cue');
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
   const bpmValue = getRequiredElement<HTMLSpanElement>('bpm-value');
   const hudBpmCard = getRequiredElement<HTMLDivElement>('hud-bpm-card');
@@ -391,16 +396,30 @@ async function bootstrap(): Promise<void> {
 
   let renderedBehavior: BehaviorType | null | undefined;
   let renderedCueColor: BoxColor | null = null;
+  let renderedShowColors: boolean | null = null;
   const updatePupLabels = (
     behavior: BehaviorType | null,
     color: BoxColor,
+    showColors: boolean,
   ): void => {
-    if (renderedBehavior === behavior && renderedCueColor === color) {
+    if (
+      renderedBehavior === behavior &&
+      renderedCueColor === color &&
+      renderedShowColors === showColors
+    ) {
       return;
     }
     renderedBehavior = behavior;
     renderedCueColor = color;
+    renderedShowColors = showColors;
     pupBehaviorLabel.text = behavior ? BEHAVIOR_LABELS[behavior] : 'PUP';
+    if (!showColors && behavior !== null) {
+      pupCueLabel.visible = false;
+      pupBehaviorLabel.position.y = -BOX_SIZE / 2;
+      return;
+    }
+    pupCueLabel.visible = true;
+    pupBehaviorLabel.position.y = -BOX_SIZE / 2 - 7;
     if (color === 'green') {
       pupCueLabel.text = 'GOOD';
       pupCueLabel.style.fill = 0xdcfce7;
@@ -484,9 +503,11 @@ async function bootstrap(): Promise<void> {
     feedbackWrap.style.top = `${brainBottomY + FEEDBACK_OFFSET_BELOW_BRAIN_Y}px`;
   };
 
+  let pupColorsEnabled = true;
+
   drawTriggerBox(null);
   drawPupBox('neutral');
-  updatePupLabels(null, 'neutral');
+  updatePupLabels(null, 'neutral', pupColorsEnabled);
   layoutStage(app.screen.width, app.screen.height);
   app.renderer.on('resize', layoutStage);
 
@@ -652,6 +673,18 @@ async function bootstrap(): Promise<void> {
     toggleBtn.classList.toggle('is-running', running);
   };
 
+  const updatePupColorsUi = (): void => {
+    pupColorsToggleBtn.textContent = pupColorsEnabled
+      ? 'Pup Colors: On'
+      : 'Pup Colors: Off';
+    pupColorsToggleBtn.setAttribute('aria-pressed', String(pupColorsEnabled));
+    pupColorsToggleBtn.classList.toggle('is-active', !pupColorsEnabled);
+    instructionsCue.textContent = pupColorsEnabled
+      ? 'GREEN'
+      : 'good for the trigger';
+    instructionsCue.classList.toggle('text-green', pupColorsEnabled);
+  };
+
   const updateBpmReadout = (bpm: number): void => {
     const rounded = Math.round(bpm);
     bpmValue.textContent = `${rounded} BPM`;
@@ -719,7 +752,9 @@ async function bootstrap(): Promise<void> {
       updateControlsUi(true);
       telemetryPanel.render();
       setFeedback(
-        'Watch the trigger — hit Space on GREEN pup reactions!',
+        pupColorsEnabled
+          ? 'Watch the trigger — hit Space on GREEN pup reactions!'
+          : 'Watch the trigger — read the pup reaction and hit Space on good ones!',
         'neutral',
       );
     });
@@ -769,6 +804,7 @@ async function bootstrap(): Promise<void> {
   updateBpmReadout(engine.getBpm());
   updateRampTag(engine.getTuning());
   updateStreakUi(engine.getStreakState());
+  updatePupColorsUi();
 
   // Start / Stop button (creates/resumes AudioContext inside user gesture)
   toggleBtn.addEventListener('click', () => {
@@ -813,6 +849,13 @@ async function bootstrap(): Promise<void> {
       'Brain reset — all triggers back to 50% Good / 50% Bad',
       'neutral',
     );
+  });
+
+  // Toggle Pup Colors (hides green/red color and GOOD/BAD label on Pup Cube)
+  pupColorsToggleBtn.addEventListener('click', () => {
+    pupColorsToggleBtn.blur();
+    pupColorsEnabled = !pupColorsEnabled;
+    updatePupColorsUi();
   });
 
   // Live BPM slider
@@ -900,9 +943,12 @@ async function bootstrap(): Promise<void> {
     const nowSec = audio.getCurrentTime();
     const state = engine.getVisualState(nowSec);
 
+    const displayBoxColor: BoxColor = pupColorsEnabled
+      ? state.boxColor
+      : 'neutral';
     drawTriggerBox(state.trigger);
-    drawPupBox(state.boxColor);
-    updatePupLabels(state.behavior, state.boxColor);
+    drawPupBox(displayBoxColor);
+    updatePupLabels(state.behavior, state.boxColor, pupColorsEnabled);
 
     // Subtle pulse on the trigger cube at the start of each jump beat
     const triggerScale = state.isJumpBeat ? 1 + state.beatPulse * 0.05 : 1;
@@ -923,12 +969,11 @@ async function bootstrap(): Promise<void> {
     const jumpRadius = state.isJumpBeat ? 9 + state.beatPulse * 4 : 7;
     const landRadius = state.isLandingBeat ? 9 + state.beatPulse * 4 : 7;
 
-    const jumpFill = state.isJumpBeat
+    const activeDotFill = pupColorsEnabled
       ? BOX_COLORS[state.boxColor].fill
-      : 0x334155;
-    const landFill = state.isLandingBeat
-      ? BOX_COLORS[state.boxColor].fill
-      : 0x334155;
+      : BOX_COLORS.neutral.stroke;
+    const jumpFill = state.isJumpBeat ? activeDotFill : 0x334155;
+    const landFill = state.isLandingBeat ? activeDotFill : 0x334155;
 
     jumpDot
       .clear()

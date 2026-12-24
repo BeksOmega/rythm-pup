@@ -76,6 +76,15 @@
             Reset Brain
           </button>
 
+          <button
+            id="pup-colors-toggle-btn"
+            type="button"
+            class="btn-secondary btn-tuner"
+            aria-pressed="true"
+          >
+            Pup Colors: On
+          </button>
+
           <label class="bpm-control" for="bpm-slider">
             <span class="hud-label">Tempo</span>
             <input
@@ -112,7 +121,7 @@
 
         <p class="instructions">
           Press <kbd>Space</kbd> on the beat when the pup's reaction is
-          <span class="text-green">GREEN</span> (&plusmn;120 ms).
+          <span id="instructions-cue" class="text-green">GREEN</span> (&plusmn;120 ms).
           Train how your pup reacts to Person, Tree, and Squirrel!
         </p>
       </footer>
