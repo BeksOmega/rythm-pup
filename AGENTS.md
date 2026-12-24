@@ -44,6 +44,7 @@ This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting an
 - Do not disable recommended Biome rules or add inline suppressions to silence lint errors unless explicitly justified.
 - Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`).
 - Keep all existing npm scripts in `package.json` intact.
+- Pin every GitHub Actions `uses:` reference in `.github/workflows/` to a full 40-character commit SHA with an inline `# vX` version comment (for example, `uses: actions/checkout@<40-char-sha> # v7`).
 
 ## Pre-Commit Hook Behavior
 
