@@ -35,6 +35,13 @@ const FONT_FAMILY =
 const BOX_SIZE = 96;
 const BOX_RADIUS = 14;
 const CUBE_ICON_SIZE = 66;
+const NEXT_BADGE_WIDTH = 96;
+const NEXT_BADGE_HEIGHT = 32;
+const NEXT_PICTURE_WIDTH = 52;
+const NEXT_PICTURE_HEIGHT = 44;
+const NEXT_BADGE_RADIUS = 10;
+const NEXT_ICON_SIZE = 30;
+const NEXT_PREVIEW_BOTTOM_OFFSET_Y = BOX_SIZE + 34;
 const MAX_JUMP_HEIGHT_PX = 132;
 const BEAT_INDICATOR_OFFSET_Y = 34;
 const BRAIN_HEADER_OFFSET_BELOW_BEAT_Y = 44;
@@ -211,6 +218,7 @@ async function bootstrap(): Promise<void> {
   const scoreValue = getRequiredElement<HTMLSpanElement>('score-value');
   const feedbackWrap = getRequiredElement<HTMLDivElement>('feedback-wrap');
   const feedbackBadge = getRequiredElement<HTMLDivElement>('feedback-badge');
+  const hudTop = document.querySelector<HTMLElement>('.hud-top');
   const hudBottom = getRequiredElement<HTMLElement>('hud-bottom');
 
   const gameOverOverlay =
@@ -306,6 +314,33 @@ async function bootstrap(): Promise<void> {
     triggerEyebrowLabel,
     triggerNameLabel,
     triggerIconSprite,
+  );
+
+  // Next Trigger preview (compact badge centered above Trigger Cube)
+  const nextTriggerContainer = new Container();
+  const nextTriggerBoxGraphics = new Graphics();
+  const nextTriggerEyebrowLabel = createLabel('NEXT', {
+    fontSize: 9,
+    fill: 0x94a3b8,
+    letterSpacing: 1.4,
+  });
+  const nextTriggerNameLabel = createLabel('', {
+    fontSize: 11,
+    fontWeight: '800',
+    fill: 0xf8fafc,
+    letterSpacing: 0.9,
+  });
+  const nextTriggerIconSprite = new Sprite(iconTextures.triggers.tree);
+  nextTriggerIconSprite.anchor.set(0.5);
+  nextTriggerIconSprite.width = NEXT_ICON_SIZE;
+  nextTriggerIconSprite.height = NEXT_ICON_SIZE;
+  nextTriggerIconSprite.visible = false;
+  nextTriggerContainer.visible = false;
+  nextTriggerContainer.addChild(
+    nextTriggerBoxGraphics,
+    nextTriggerEyebrowLabel,
+    nextTriggerNameLabel,
+    nextTriggerIconSprite,
   );
 
   // Connector arrow between Trigger Cube and Pup Cube
@@ -409,6 +444,7 @@ async function bootstrap(): Promise<void> {
     triggerShadowGraphics,
     pupShadowGraphics,
     pulseRingGraphics,
+    nextTriggerContainer,
     triggerContainer,
     connectorLabel,
     pupContainer,
@@ -464,6 +500,84 @@ async function bootstrap(): Promise<void> {
     triggerNameLabel.text = trigger
       ? TRIGGER_LABELS[trigger].toUpperCase()
       : 'READY';
+  };
+
+  let renderedNextTrigger: TriggerType | null | undefined;
+  let renderedNextTriggerMode: DisplayMode | null = null;
+  const drawNextTriggerPreview = (
+    nextTrigger: TriggerType | null,
+    mode: DisplayMode,
+  ): void => {
+    if (
+      renderedNextTrigger === nextTrigger &&
+      renderedNextTriggerMode === mode
+    ) {
+      return;
+    }
+    renderedNextTrigger = nextTrigger;
+    renderedNextTriggerMode = mode;
+
+    if (nextTrigger === null) {
+      nextTriggerContainer.visible = false;
+      return;
+    }
+
+    nextTriggerContainer.visible = true;
+    const palette = TRIGGER_COLORS[nextTrigger];
+
+    if (mode === 'pictures') {
+      nextTriggerBoxGraphics
+        .clear()
+        .roundRect(
+          -NEXT_PICTURE_WIDTH / 2,
+          -NEXT_PICTURE_HEIGHT,
+          NEXT_PICTURE_WIDTH,
+          NEXT_PICTURE_HEIGHT,
+          NEXT_BADGE_RADIUS,
+        )
+        .fill({ color: 0x1e293b, alpha: 0.92 })
+        .roundRect(
+          -NEXT_PICTURE_WIDTH / 2,
+          -NEXT_PICTURE_HEIGHT,
+          NEXT_PICTURE_WIDTH,
+          NEXT_PICTURE_HEIGHT,
+          NEXT_BADGE_RADIUS,
+        )
+        .fill({ color: palette.fill, alpha: 0.28 })
+        .stroke({ width: 1.8, color: palette.stroke, alpha: 0.9 });
+      nextTriggerEyebrowLabel.position.set(0, -NEXT_PICTURE_HEIGHT - 11);
+      nextTriggerIconSprite.texture = iconTextures.triggers[nextTrigger];
+      nextTriggerIconSprite.position.set(0, -NEXT_PICTURE_HEIGHT / 2);
+      nextTriggerIconSprite.visible = true;
+      nextTriggerNameLabel.visible = false;
+      return;
+    }
+
+    nextTriggerBoxGraphics
+      .clear()
+      .roundRect(
+        -NEXT_BADGE_WIDTH / 2,
+        -NEXT_BADGE_HEIGHT,
+        NEXT_BADGE_WIDTH,
+        NEXT_BADGE_HEIGHT,
+        NEXT_BADGE_RADIUS,
+      )
+      .fill({ color: 0x1e293b, alpha: 0.92 })
+      .roundRect(
+        -NEXT_BADGE_WIDTH / 2,
+        -NEXT_BADGE_HEIGHT,
+        NEXT_BADGE_WIDTH,
+        NEXT_BADGE_HEIGHT,
+        NEXT_BADGE_RADIUS,
+      )
+      .fill({ color: palette.fill, alpha: 0.26 })
+      .stroke({ width: 1.8, color: palette.accent, alpha: 0.95 });
+    nextTriggerEyebrowLabel.position.set(0, -NEXT_BADGE_HEIGHT - 11);
+    nextTriggerNameLabel.text = TRIGGER_LABELS[nextTrigger].toUpperCase();
+    nextTriggerNameLabel.style.fill = palette.stroke;
+    nextTriggerNameLabel.position.set(0, -NEXT_BADGE_HEIGHT / 2);
+    nextTriggerNameLabel.visible = true;
+    nextTriggerIconSprite.visible = false;
   };
 
   let renderedBehavior: BehaviorType | null | undefined;
@@ -549,6 +663,28 @@ async function bootstrap(): Promise<void> {
       .fill({ color: 0x475569 });
 
     triggerContainer.position.set(triggerX, groundY);
+    const hudTopBottom = hudTop?.getBoundingClientRect().bottom ?? 0;
+    const nextPreviewTopIfAbove =
+      groundY - NEXT_PREVIEW_BOTTOM_OFFSET_Y - NEXT_PICTURE_HEIGHT - 18;
+    if (nextPreviewTopIfAbove >= hudTopBottom + 8) {
+      nextTriggerContainer.scale.set(1);
+      nextTriggerContainer.position.set(
+        triggerX,
+        groundY - NEXT_PREVIEW_BOTTOM_OFFSET_Y,
+      );
+    } else {
+      const sideScale = width < 480 ? 0.78 : 0.9;
+      const sideHalfWidth = (NEXT_BADGE_WIDTH * sideScale) / 2;
+      const sideX = Math.max(
+        sideHalfWidth + 6,
+        triggerX - BOX_SIZE / 2 - 10 - sideHalfWidth,
+      );
+      nextTriggerContainer.scale.set(sideScale);
+      nextTriggerContainer.position.set(
+        sideX,
+        groundY - BOX_SIZE / 2 + NEXT_BADGE_HEIGHT / 2,
+      );
+    }
     triggerShadowGraphics
       .clear()
       .ellipse(0, 0, BOX_SIZE * 0.44, 7)
@@ -589,6 +725,7 @@ async function bootstrap(): Promise<void> {
   let displayMode: DisplayMode = 'colors';
 
   drawTriggerBox(null, displayMode);
+  drawNextTriggerPreview(null, displayMode);
   drawPupBox('neutral');
   updatePupContent(null, 'neutral', displayMode);
   layoutStage(app.screen.width, app.screen.height);
@@ -1175,6 +1312,7 @@ async function bootstrap(): Promise<void> {
       ? state.boxColor
       : 'neutral';
     drawTriggerBox(state.trigger, displayMode);
+    drawNextTriggerPreview(state.nextTrigger, displayMode);
     drawPupBox(displayBoxColor);
     updatePupContent(state.behavior, state.boxColor, displayMode);
 

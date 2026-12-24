@@ -608,4 +608,102 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
     expect(engine.getTelemetry().brainContext.unlockEvents).toEqual([]);
   });
+
+  it('pre-rolls nextTrigger in VisualState and consumes it as the next cycle trigger while sampling behavior fresh', () => {
+    // Cycle 0: trigger 0.0 (person), behavior 0.1 (wag, green) -> nextTrigger roll 0.8 (squirrel)
+    // Cycle 1: consumes nextTrigger (squirrel), behavior 0.1 (sniff, green) -> nextTrigger roll 0.4 (tree)
+    // Cycle 2: consumes nextTrigger (tree), behavior 0.9 (zoomies, red) -> nextTrigger roll 0.0 (person)
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: createSequenceRandom([0.0, 0.1, 0.8, 0.1, 0.4, 0.9, 0.0]),
+      tuning: { progressiveTriggersEnabled: false },
+    });
+
+    // Idle state has nextTrigger = null
+    expect(engine.getVisualState(0).nextTrigger).toBeNull();
+
+    engine.start(0);
+
+    // Cycle 0: active is person, previewed nextTrigger is squirrel
+    const cycle0 = engine.getVisualState(0.25);
+    expect(cycle0.trigger).toBe('person');
+    expect(cycle0.nextTrigger).toBe('squirrel');
+
+    // Still in cycle 0 on landing beat: nextTrigger stays stable
+    expect(engine.getVisualState(0.75).nextTrigger).toBe('squirrel');
+
+    // Cycle 1: consumes previously previewed squirrel, previews tree
+    const cycle1 = engine.getVisualState(1.25);
+    expect(cycle1.trigger).toBe('squirrel');
+    expect(cycle1.nextTrigger).toBe('tree');
+
+    // Cycle 2: consumes previously previewed tree, previews person
+    const cycle2 = engine.getVisualState(2.25);
+    expect(cycle2.trigger).toBe('tree');
+    expect(cycle2.behavior).toBe('zoomies');
+    expect(cycle2.nextTrigger).toBe('person');
+
+    // Stop returns nextTrigger to null
+    engine.stop();
+    expect(engine.getVisualState(3.0).nextTrigger).toBeNull();
+  });
+
+  it('keeps nextTrigger consistent with Progressive Triggers, unlocks, Reset Brain, and restart', () => {
+    // Roll 0.1 during tree mastery hits (green), then 0.9 when testing all-triggers lookahead (squirrel)
+    let roll = 0.1;
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => roll,
+      brainOptions: {
+        greenReinforcementStep: 0.15,
+      },
+      tuning: {
+        autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 75,
+      },
+    });
+
+    engine.start(0);
+
+    // Only Tree is unlocked initially -> both active and nextTrigger must be tree
+    const cycle0 = engine.getVisualState(0.25);
+    expect(cycle0.trigger).toBe('tree');
+    expect(cycle0.nextTrigger).toBe('tree');
+
+    // Hit cycle 0 (Tree 50% -> 65%, no unlock)
+    engine.judgePress(0.5);
+    expect(engine.getVisualState(0.75).nextTrigger).toBe('tree');
+
+    // Cycle 1: Hit Tree (65% -> 80% >= 75%) unlocks Person -> nextTrigger immediately queues person!
+    expect(engine.getVisualState(1.25).trigger).toBe('tree');
+    const unlockHit = engine.judgePress(1.5);
+    expect(unlockHit.unlockedTriggers).toEqual(['person']);
+    expect(engine.getVisualState(1.75).nextTrigger).toBe('person');
+
+    // Reset Brain mid-run clears queued person and re-rolls from unlocked pool (tree only)
+    engine.resetBrain();
+    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
+    expect(engine.getVisualState(1.8).nextTrigger).toBe('tree');
+    expect(engine.getVisualState(2.25).trigger).toBe('tree');
+
+    // Toggle Progressive Triggers Off -> squirrel can be queued; toggling back On re-rolls to unlocked tree
+    roll = 0.9;
+    engine.updateTuning({ progressiveTriggersEnabled: false }, 2.3);
+    // Advance to cycle 3 so nextTrigger rolls from all 3 (0.9 -> squirrel)
+    const cycle3 = engine.getVisualState(3.25);
+    expect(cycle3.nextTrigger).toBe('squirrel');
+
+    // Toggling Progressive Triggers back On immediately replaces locked squirrel nextTrigger with tree
+    engine.updateTuning({ progressiveTriggersEnabled: true }, 3.3);
+    expect(engine.getVisualState(3.35).nextTrigger).toBe('tree');
+    expect(engine.getVisualState(4.25).trigger).toBe('tree');
+
+    // Restarting clears nextTrigger and starts fresh from unlocked pool
+    engine.start(10);
+    expect(engine.getVisualState(10.25)).toMatchObject({
+      trigger: 'tree',
+      nextTrigger: 'tree',
+    });
+  });
 });

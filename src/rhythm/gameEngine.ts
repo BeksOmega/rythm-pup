@@ -114,6 +114,8 @@ export interface VisualState {
   boxColor: BoxColor;
   /** Active trigger for the current 2-beat cycle, or null when idle. */
   trigger: TriggerType | null;
+  /** Pre-rolled trigger queued for the upcoming 2-beat cycle, or null when idle. */
+  nextTrigger: TriggerType | null;
   /** Active pup reaction behavior for the current 2-beat cycle, or null when idle. */
   behavior: BehaviorType | null;
   /** Visual metronome pulse strength in [0, 1], peaking at the start of every beat. */
@@ -126,6 +128,7 @@ const IDLE_VISUAL_STATE: VisualState = {
   jumpHeight: 0,
   boxColor: 'neutral',
   trigger: null,
+  nextTrigger: null,
   behavior: null,
   beatPulse: 0,
 };
@@ -181,6 +184,7 @@ export class RhythmGameEngine {
   private status: RunStatus = 'idle';
   private currentCycle: CycleState | null = null;
   private previousCycle: CycleState | null = null;
+  private nextTrigger: TriggerType | null = null;
   private score = 0;
   private runStartTimeSec = 0;
   private lastSpeedUpStep = 0;
@@ -253,6 +257,7 @@ export class RhythmGameEngine {
 
   resetBrain(): void {
     this.brain.reset();
+    this.nextTrigger = null;
   }
 
   getBpm(): number {
@@ -305,6 +310,12 @@ export class RhythmGameEngine {
       this.tuning.progressiveTriggersEnabled
     ) {
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
+      if (
+        this.nextTrigger !== null &&
+        !this.brain.isTriggerUnlocked(this.nextTrigger)
+      ) {
+        this.nextTrigger = this.isRunning() ? this.brain.chooseTrigger() : null;
+      }
     }
     if (
       previous.triggerUnlockThresholdPct !==
@@ -313,6 +324,13 @@ export class RhythmGameEngine {
       const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
         this.tuning.triggerUnlockThresholdPct / 100,
       );
+      if (
+        newlyUnlocked.length > 0 &&
+        this.isRunning() &&
+        this.currentCycle !== null
+      ) {
+        this.nextTrigger = newlyUnlocked[0] ?? this.nextTrigger;
+      }
       if (this.status === 'running' && atTimeSec !== undefined) {
         const beat = Math.max(0, this.clock.getBeatPosition(atTimeSec));
         for (const trigger of newlyUnlocked) {
@@ -363,6 +381,7 @@ export class RhythmGameEngine {
     this.score = 0;
     this.currentCycle = null;
     this.previousCycle = null;
+    this.nextTrigger = null;
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
     this.telemetry = new RunTelemetryTracker(
@@ -384,6 +403,7 @@ export class RhythmGameEngine {
   stop(): void {
     this.clock.stop();
     this.clock.setBpm(this.tuning.startingBpm, 0);
+    this.nextTrigger = null;
     this.status = 'idle';
   }
 
@@ -502,6 +522,12 @@ export class RhythmGameEngine {
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
     const cycle = this.getOrCreateCycle(cycleIndex);
+    if (
+      this.nextTrigger === null ||
+      !this.brain.isTriggerUnlocked(this.nextTrigger)
+    ) {
+      this.nextTrigger = this.brain.chooseTrigger();
+    }
     const jumpHeight = beat.isJumpBeat ? computeJumpHeight(beat.phase) : 0;
     const beatPulse = Math.max(0, 1 - beat.phase * 4);
 
@@ -511,6 +537,7 @@ export class RhythmGameEngine {
       jumpHeight,
       boxColor: cycle.color,
       trigger: cycle.trigger,
+      nextTrigger: this.nextTrigger,
       behavior: cycle.behavior,
       beatPulse,
     };
@@ -544,6 +571,9 @@ export class RhythmGameEngine {
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
       unlockedTriggers = this.brain.reinforce(cycle.trigger, cycle.behavior);
+      if (unlockedTriggers.length > 0) {
+        this.nextTrigger = unlockedTriggers[0] ?? this.nextTrigger;
+      }
       for (const unlocked of unlockedTriggers) {
         this.telemetry.recordTriggerUnlock({
           trigger: unlocked,
@@ -727,6 +757,7 @@ export class RhythmGameEngine {
       telemetry: this.getTelemetry(),
       tuning: this.getTuning(),
     });
+    this.nextTrigger = null;
     this.status = 'dead';
     this.clock.stop();
   }
@@ -746,8 +777,13 @@ export class RhythmGameEngine {
     if (existing) {
       return existing;
     }
-    const trigger = this.brain.chooseTrigger();
+    const trigger =
+      this.nextTrigger !== null &&
+      this.brain.isTriggerUnlocked(this.nextTrigger)
+        ? this.nextTrigger
+        : this.brain.chooseTrigger();
     const reaction = this.brain.chooseBehavior(trigger);
+    this.nextTrigger = this.brain.chooseTrigger();
     const next: CycleState = {
       index: cycleIndex,
       trigger,
