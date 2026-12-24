@@ -612,20 +612,3 @@ export class RunHistoryStore {
     }
   }
 }
-
-export function buildTelemetryExportPayload(params: {
-  currentRun: TelemetrySnapshot;
-  activeTuning: GameTuningConfig;
-  runHistory: CompletedRunRecord[];
-  exportedAt?: string;
-}): TelemetryExportPayload {
-  return {
-    exportedAt: params.exportedAt ?? new Date().toISOString(),
-    currentRun: params.currentRun,
-    activeTuning: { ...params.activeTuning },
-    runHistory: params.runHistory.map((run) => ({
-      ...run,
-      tuning: { ...run.tuning },
-    })),
-  };
-}

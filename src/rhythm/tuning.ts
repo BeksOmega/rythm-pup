@@ -86,23 +86,22 @@ function clampInt(
 }
 
 /**
- * Merges partial tuning overrides with `base` (defaulting to `DEFAULT_GAME_TUNING`)
+ * Merges partial tuning overrides with `DEFAULT_GAME_TUNING`
  * and enforces all bounds and cross-field invariants.
  */
 export function sanitizeGameTuning(
   partial: Partial<GameTuningConfig> = {},
-  base: GameTuningConfig = DEFAULT_GAME_TUNING,
 ): GameTuningConfig {
   const autoSpeedUpEnabled =
     typeof partial.autoSpeedUpEnabled === 'boolean'
       ? partial.autoSpeedUpEnabled
-      : base.autoSpeedUpEnabled;
+      : DEFAULT_GAME_TUNING.autoSpeedUpEnabled;
 
   const startingBpm = Math.round(
     clampBpm(
       partial.startingBpm !== undefined && Number.isFinite(partial.startingBpm)
         ? partial.startingBpm
-        : base.startingBpm,
+        : DEFAULT_GAME_TUNING.startingBpm,
     ),
   );
 
@@ -110,21 +109,21 @@ export function sanitizeGameTuning(
     clampBpm(
       partial.maxBpm !== undefined && Number.isFinite(partial.maxBpm)
         ? partial.maxBpm
-        : base.maxBpm,
+        : DEFAULT_GAME_TUNING.maxBpm,
     ),
   );
   const maxBpm = Math.max(startingBpm, requestedMaxBpm);
 
   const bpmIncreaseAmount = clampInt(
     partial.bpmIncreaseAmount,
-    base.bpmIncreaseAmount,
+    DEFAULT_GAME_TUNING.bpmIncreaseAmount,
     MIN_BPM_INCREASE_AMOUNT,
     MAX_BPM_INCREASE_AMOUNT,
   );
 
   const bpmIncreaseInterval = clampInt(
     partial.bpmIncreaseInterval,
-    base.bpmIncreaseInterval,
+    DEFAULT_GAME_TUNING.bpmIncreaseInterval,
     MIN_BPM_INCREASE_INTERVAL,
     MAX_BPM_INCREASE_INTERVAL,
   );
@@ -132,60 +131,60 @@ export function sanitizeGameTuning(
   const bpmIncreaseUnit: BpmRampIntervalUnit =
     partial.bpmIncreaseUnit === 'beats' || partial.bpmIncreaseUnit === 'seconds'
       ? partial.bpmIncreaseUnit
-      : base.bpmIncreaseUnit;
+      : DEFAULT_GAME_TUNING.bpmIncreaseUnit;
 
   const maxStreak = clampInt(
     partial.maxStreak,
-    base.maxStreak,
+    DEFAULT_GAME_TUNING.maxStreak,
     MIN_MAX_STREAK,
     MAX_MAX_STREAK,
   );
 
   const deathThreshold = clampInt(
     partial.deathThreshold,
-    base.deathThreshold,
+    DEFAULT_GAME_TUNING.deathThreshold,
     0,
     maxStreak - 1,
   );
 
   const startingStreak = clampInt(
     partial.startingStreak,
-    base.startingStreak,
+    DEFAULT_GAME_TUNING.startingStreak,
     deathThreshold + 1,
     maxStreak,
   );
 
   const greenHitGain = clampInt(
     partial.greenHitGain,
-    base.greenHitGain,
+    DEFAULT_GAME_TUNING.greenHitGain,
     MIN_STREAK_DELTA,
     MAX_STREAK_DELTA,
   );
 
   const redAvoidGain = clampInt(
     partial.redAvoidGain,
-    base.redAvoidGain,
+    DEFAULT_GAME_TUNING.redAvoidGain,
     MIN_STREAK_DELTA,
     MAX_STREAK_DELTA,
   );
 
   const missedGreenPenalty = clampInt(
     partial.missedGreenPenalty,
-    base.missedGreenPenalty,
+    DEFAULT_GAME_TUNING.missedGreenPenalty,
     MIN_STREAK_DELTA,
     MAX_STREAK_DELTA,
   );
 
   const redHitPenalty = clampInt(
     partial.redHitPenalty,
-    base.redHitPenalty,
+    DEFAULT_GAME_TUNING.redHitPenalty,
     MIN_STREAK_DELTA,
     MAX_STREAK_DELTA,
   );
 
   const offBeatPenalty = clampInt(
     partial.offBeatPenalty,
-    base.offBeatPenalty,
+    DEFAULT_GAME_TUNING.offBeatPenalty,
     MIN_STREAK_DELTA,
     MAX_STREAK_DELTA,
   );

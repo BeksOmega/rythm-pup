@@ -1,8 +1,4 @@
-import {
-  DEFAULT_GAME_TUNING,
-  type StreakConfig,
-  sanitizeGameTuning,
-} from './tuning';
+import { type StreakConfig, sanitizeGameTuning } from './tuning';
 
 export interface StreakState {
   /** Current streak / health meter value, clamped to [deathThreshold, max]. */
@@ -29,7 +25,7 @@ export interface StreakChangeResult {
 }
 
 function extractStreakConfig(partial?: Partial<StreakConfig>): StreakConfig {
-  const full = sanitizeGameTuning(partial, DEFAULT_GAME_TUNING);
+  const full = sanitizeGameTuning(partial);
   return {
     startingStreak: full.startingStreak,
     maxStreak: full.maxStreak,

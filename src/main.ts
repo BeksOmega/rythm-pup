@@ -574,6 +574,7 @@ async function bootstrap(): Promise<void> {
     if (engine.isRunning()) {
       audio.stop();
       engine.stop();
+      updateBpmReadout(engine.getBpm());
       hideGameOver();
       updateControlsUi(false);
       setFeedback('Stopped — Press Start to play again', 'neutral');

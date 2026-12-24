@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RhythmGameEngine } from '../rhythm/gameEngine';
 import {
-  buildTelemetryExportPayload,
   computeTimingMetrics,
   getBpmBandId,
   MAX_RUN_HISTORY,
   RunHistoryStore,
   type StorageLike,
 } from '../rhythm/telemetry';
-import { DEFAULT_GAME_TUNING } from '../rhythm/tuning';
 
 function createSequenceRandom(values: number[]): () => number {
   let index = 0;
@@ -344,12 +342,5 @@ describe('RhythmGameEngine telemetry tracking', () => {
 
     // Default max history constant is 10
     expect(MAX_RUN_HISTORY).toBe(10);
-    const manualExport = buildTelemetryExportPayload({
-      currentRun: engine.getTelemetry(),
-      activeTuning: DEFAULT_GAME_TUNING,
-      runHistory: [],
-      exportedAt: '2026-12-23T00:00:00.000Z',
-    });
-    expect(manualExport.exportedAt).toBe('2026-12-23T00:00:00.000Z');
   });
 });

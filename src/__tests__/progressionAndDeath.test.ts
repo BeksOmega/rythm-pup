@@ -52,10 +52,11 @@ describe('sanitizeGameTuning', () => {
     expect(loweredDefault.deathThreshold).toBe(0);
     expect(loweredDefault.startingStreak).toBe(20);
 
-    const loweredBelowThreshold = sanitizeGameTuning(
-      { maxStreak: 10 },
-      { ...DEFAULT_GAME_TUNING, deathThreshold: 15, startingStreak: 30 },
-    );
+    const loweredBelowThreshold = sanitizeGameTuning({
+      maxStreak: 10,
+      deathThreshold: 15,
+      startingStreak: 30,
+    });
     expect(loweredBelowThreshold.maxStreak).toBe(10);
     expect(loweredBelowThreshold.deathThreshold).toBe(9);
     expect(loweredBelowThreshold.startingStreak).toBe(10);
@@ -407,5 +408,29 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     expect(offBeatResult.justDied).toBe(true);
     expect(offBeatResult.status).toBe('dead');
     expect(engine.getRunStats().deathReason).toBe('off-beat');
+  });
+
+  it('resets clock BPM back to startingBpm when stopped mid-run', () => {
+    const engine = new RhythmGameEngine({
+      tuning: {
+        startingBpm: 80,
+        autoSpeedUpEnabled: true,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 2,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 160,
+      },
+    });
+
+    engine.start(0);
+    // At 80 BPM, 2 beats = 1.5s -> ramps to 90 BPM
+    const tick = engine.update(1.5);
+    expect(tick.bpmChanged).toBe(true);
+    expect(engine.getBpm()).toBe(90);
+
+    // Stopping resets the clock back to startingBpm so idle HUD matches next start()
+    engine.stop();
+    expect(engine.getStatus()).toBe('idle');
+    expect(engine.getBpm()).toBe(80);
   });
 });
