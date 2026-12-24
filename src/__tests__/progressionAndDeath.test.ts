@@ -197,7 +197,6 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
     const beatBeforeChange = engine.clock.getBeatPosition(2.0);
     const tick1 = engine.update(2.0);
     expect(tick1.bpmChanged).toBe(true);
-    expect(tick1.previousBpm).toBe(120);
     expect(tick1.currentBpm).toBe(130);
     // Phase continuity at the exact instant of BPM change
     expect(engine.clock.getBeatPosition(2.0)).toBeCloseTo(beatBeforeChange, 6);
@@ -206,7 +205,6 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
     const timeAtBeat8 = 2.0 + 4 * (60 / 130);
     const tick2 = engine.update(timeAtBeat8);
     expect(tick2.bpmChanged).toBe(true);
-    expect(tick2.previousBpm).toBe(130);
     expect(tick2.currentBpm).toBe(135); // capped at maxBpm
 
     // Further beats stay capped at maxBpm
@@ -357,7 +355,7 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     expect(miss2.missedGreenBeat).toBe(3);
     expect(miss2.streak.value).toBe(0);
     expect(miss2.justDied).toBe(true);
-    expect(miss2.status).toBe('dead');
+    expect(engine.getStatus()).toBe('dead');
     expect(miss2.stats.deathReason).toBe('missed-green');
     expect(engine.isRunning()).toBe(false);
   });
@@ -385,7 +383,7 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     const redResult = engine.judgePress(0.5);
     expect(redResult.outcome).toBe('wrong-color');
     expect(redResult.justDied).toBe(true);
-    expect(redResult.status).toBe('dead');
+    expect(engine.getStatus()).toBe('dead');
     expect(engine.getRunStats().deathReason).toBe('wrong-color');
     expect(engine.isRunning()).toBe(false);
 
@@ -406,7 +404,7 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     const offBeatResult = engine.judgePress(5.3);
     expect(offBeatResult.outcome).toBe('too-early');
     expect(offBeatResult.justDied).toBe(true);
-    expect(offBeatResult.status).toBe('dead');
+    expect(engine.getStatus()).toBe('dead');
     expect(engine.getRunStats().deathReason).toBe('off-beat');
   });
 

@@ -493,13 +493,10 @@ export interface StorageLike {
 
 function getDefaultStorage(): StorageLike | null {
   try {
-    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
-      return globalThis.localStorage;
-    }
+    return globalThis.localStorage ?? null;
   } catch {
     return null;
   }
-  return null;
 }
 
 /**
@@ -533,7 +530,7 @@ export class RunHistoryStore {
     stats: RunStats;
     telemetry: TelemetrySnapshot;
     tuning: GameTuningConfig;
-  }): CompletedRunRecord {
+  }): void {
     const entry: CompletedRunRecord = {
       id: this.nextId,
       completedAt: new Date().toISOString(),
@@ -558,7 +555,6 @@ export class RunHistoryStore {
     this.nextId += 1;
     this.records = [entry, ...this.records].slice(0, this.maxEntries);
     this.save();
-    return { ...entry, tuning: { ...entry.tuning } };
   }
 
   clear(): void {

@@ -305,7 +305,7 @@ export function initTelemetryPanel(
 
   let openState = false;
   let copyFeedbackTimeout: number | null = null;
-  let lastHistorySignature = '';
+  let renderedRunId: number | null | undefined;
 
   const render = (): void => {
     const snapshot = callbacks.getTelemetry();
@@ -378,12 +378,9 @@ export function initTelemetryPanel(
     }
 
     // Run History (only rebuild DOM when history changes)
-    const signature =
-      history.length > 0
-        ? `${history.length}:${history[0]?.id ?? 0}:${history[history.length - 1]?.id ?? 0}`
-        : 'empty';
-    if (signature !== lastHistorySignature) {
-      lastHistorySignature = signature;
+    const latestRunId = history[0]?.id ?? null;
+    if (latestRunId !== renderedRunId) {
+      renderedRunId = latestRunId;
       renderRunHistory(historyListEl, historyCountEl, clearHistoryBtn, history);
     }
   };
@@ -431,7 +428,6 @@ export function initTelemetryPanel(
   clearHistoryBtn.addEventListener('click', () => {
     clearHistoryBtn.blur();
     callbacks.onClearHistory();
-    lastHistorySignature = '';
     render();
   });
 

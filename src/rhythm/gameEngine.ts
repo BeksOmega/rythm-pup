@@ -60,8 +60,6 @@ export interface JudgmentResult {
   streakDelta: number;
   /** Snapshot of the streak / health state after this judgment. */
   streak: StreakState;
-  /** Current engine run status after this judgment. */
-  status: RunStatus;
   /** True if this judgment caused the player to transition into the dead state. */
   justDied: boolean;
 }
@@ -69,8 +67,6 @@ export interface JudgmentResult {
 export interface EngineTickResult {
   /** True if progressive BPM ramp-up increased the BPM on this tick. */
   bpmChanged: boolean;
-  /** BPM before this tick. */
-  previousBpm: number;
   /** BPM after this tick. */
   currentBpm: number;
   /** Beat index of a green landing beat missed on this tick, or null. */
@@ -81,8 +77,6 @@ export interface EngineTickResult {
   avoidedRedDelta: number;
   /** Current streak / health state. */
   streak: StreakState;
-  /** Current engine run status. */
-  status: RunStatus;
   /** True if this tick caused the player to transition into the dead state. */
   justDied: boolean;
   /** Current (or final if dead) run statistics. */
@@ -358,18 +352,15 @@ export class RhythmGameEngine {
    * - Progressive BPM speed-up (phase-continuous via BeatClock.setBpm)
    */
   update(timeSec: number): EngineTickResult {
-    const previousBpm = this.clock.getBpm();
     const buildResult = (
       overrides: Partial<EngineTickResult> = {},
     ): EngineTickResult => ({
       bpmChanged: false,
-      previousBpm,
       currentBpm: this.clock.getBpm(),
       missedGreenBeat: null,
       avoidedRedBeat: null,
       avoidedRedDelta: 0,
       streak: this.streakTracker.getState(),
-      status: this.status,
       justDied: false,
       stats: this.getRunStats(timeSec),
       ...overrides,
@@ -472,7 +463,6 @@ export class RhythmGameEngine {
 
     let outcome: HitOutcome;
     let streakDelta = 0;
-    let justDied = false;
     let pendingDeathReason: DeathReason | null = null;
 
     if (cycle.judged) {
@@ -490,7 +480,6 @@ export class RhythmGameEngine {
         streakDelta = res.delta;
         if (res.state.isDead) {
           pendingDeathReason = 'wrong-color';
-          justDied = true;
         }
       }
     } else {
@@ -499,7 +488,6 @@ export class RhythmGameEngine {
       streakDelta = res.delta;
       if (res.state.isDead) {
         pendingDeathReason = 'off-beat';
-        justDied = true;
       }
     }
 
@@ -527,8 +515,7 @@ export class RhythmGameEngine {
       brain: this.brain.getState(),
       streakDelta,
       streak: streakState,
-      status: this.status,
-      justDied,
+      justDied: pendingDeathReason !== null,
     };
   }
 
