@@ -1,0 +1,18 @@
+# Icon Attribution
+
+All SVG icons in this directory are sourced from or adapted from [OpenMoji](https://openmoji.org/) – the open-source emoji and icon project.
+License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## Triggers
+
+- `person.svg`: OpenMoji `1F9CD` (person standing)
+- `tree.svg`: OpenMoji `1F333` (deciduous tree)
+- `squirrel.svg`: OpenMoji `1F43F` (chipmunk)
+
+## Behaviors
+
+- `wag.svg`: Adapted from OpenMoji `1F415` (dog) — added tail-wagging motion arcs in OpenMoji's stroke style (CC BY-SA 4.0)
+- `sniff.svg`: OpenMoji `1F443-1F3FC` (nose: medium-light skin tone)
+- `bark.svg`: OpenMoji `1F50A` (speaker high volume)
+- `pee.svg`: Adapted from OpenMoji `1F4A6` (sweat droplets) — recolored using OpenMoji's yellow palette (`#FCEA2B` / `#F1B31C`) to distinguish from `zoomies.svg` (CC BY-SA 4.0)
+- `zoomies.svg`: OpenMoji `1F4A8` (dashing away)
