@@ -4,24 +4,32 @@ import {
   DEFAULT_GREEN_MISS_STEP,
   DEFAULT_GREEN_REINFORCEMENT_STEP,
   DEFAULT_INITIAL_GREEN_PROBABILITY,
+  DEFAULT_PROGRESSIVE_TRIGGERS_ENABLED,
   DEFAULT_RED_REINFORCEMENT_STEP,
+  DEFAULT_TRIGGER_UNLOCK_THRESHOLD,
   MAX_GREEN_PROBABILITY,
   MIN_GREEN_PROBABILITY,
 } from '../rhythm/cubeBrain';
 
 describe('CubeBrain', () => {
-  it('starts neutral at 50/50 good vs. bad for every trigger with expected default steps', () => {
+  it('starts neutral at 50/50 good vs. bad for every trigger with Tree unlocked by default', () => {
     const brain = new CubeBrain();
     const state = brain.getState();
 
     expect(state.greenProbability).toBe(DEFAULT_INITIAL_GREEN_PROBABILITY);
     expect(state.redProbability).toBe(0.5);
+    expect(state.progressiveTriggersEnabled).toBe(
+      DEFAULT_PROGRESSIVE_TRIGGERS_ENABLED,
+    );
+    expect(state.triggerUnlockThreshold).toBe(DEFAULT_TRIGGER_UNLOCK_THRESHOLD);
+    expect(state.unlockedTriggers).toEqual(['tree']);
     expect(brain.greenReinforcementStep).toBe(0.06);
     expect(brain.redReinforcementStep).toBe(0.18);
     expect(brain.greenMissStep).toBe(0.04);
 
     expect(state.triggers.person).toEqual({
       trigger: 'person',
+      unlocked: false,
       greenProbability: 0.5,
       redProbability: 0.5,
       behaviors: [
@@ -33,6 +41,7 @@ describe('CubeBrain', () => {
 
     expect(state.triggers.tree).toEqual({
       trigger: 'tree',
+      unlocked: true,
       greenProbability: 0.5,
       redProbability: 0.5,
       behaviors: [
@@ -44,6 +53,7 @@ describe('CubeBrain', () => {
 
     expect(state.triggers.squirrel).toEqual({
       trigger: 'squirrel',
+      unlocked: false,
       greenProbability: 0.5,
       redProbability: 0.5,
       behaviors: [
@@ -218,7 +228,7 @@ describe('CubeBrain', () => {
     );
   });
 
-  it('supports explicit step overrides and uniform trigger sampling', () => {
+  it('supports explicit step overrides and uniform trigger sampling when progressive mode is off', () => {
     const rolls = [0.0, 0.4, 0.8];
     let idx = 0;
     const customBrain = new CubeBrain({
@@ -226,6 +236,7 @@ describe('CubeBrain', () => {
       greenReinforcementStep: 0.05,
       redReinforcementStep: 0.15,
       greenMissStep: 0.02,
+      progressiveTriggersEnabled: false,
       random: () => {
         const val = rolls[idx % rolls.length] ?? 0;
         idx += 1;
@@ -233,6 +244,11 @@ describe('CubeBrain', () => {
       },
     });
 
+    expect(customBrain.getState().unlockedTriggers).toEqual([
+      'tree',
+      'person',
+      'squirrel',
+    ]);
     expect(customBrain.chooseTrigger()).toBe('person');
     expect(customBrain.chooseTrigger()).toBe('tree');
     expect(customBrain.chooseTrigger()).toBe('squirrel');
@@ -243,5 +259,85 @@ describe('CubeBrain', () => {
     expect(customBrain.getTriggerState('person').greenProbability).toBe(0.6);
     customBrain.penalizeMissedGreen('person', 'wag');
     expect(customBrain.getTriggerState('person').greenProbability).toBe(0.58);
+  });
+
+  it('unlocks triggers progressively in Tree -> Person -> Squirrel order at the mastery threshold and keeps them unlocked', () => {
+    let roll = 0.9;
+    const brain = new CubeBrain({ random: () => roll });
+
+    // Initially only Tree is unlocked and sampled regardless of roll
+    expect(brain.getUnlockedTriggers()).toEqual(['tree']);
+    expect(brain.chooseTrigger()).toBe('tree');
+
+    // 4 good hits on Tree: 0.50 -> 0.74 (still below 0.75 threshold)
+    for (let i = 0; i < 4; i += 1) {
+      expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    }
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.74);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree']);
+
+    // 5th good hit on Tree: 0.74 -> 0.80 (>= 0.75) unlocks Person!
+    expect(brain.reinforce('tree', 'pee')).toEqual(['person']);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person']);
+    expect(brain.getTriggerState('person').unlocked).toBe(true);
+    expect(brain.getTriggerState('squirrel').unlocked).toBe(false);
+
+    // Person is immediately eligible in chooseTrigger()
+    roll = 0.1;
+    expect(brain.chooseTrigger()).toBe('tree');
+    roll = 0.9;
+    expect(brain.chooseTrigger()).toBe('person');
+
+    // Permanence: even if Tree dips below 0.75 later, Person stays unlocked
+    brain.reinforce('tree', 'zoomies'); // 0.80 -> 0.62
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.62);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person']);
+
+    // Mastering Person to >= 0.75 unlocks Squirrel
+    for (let i = 0; i < 4; i += 1) {
+      expect(brain.reinforce('person', 'wag')).toEqual([]);
+    }
+    expect(brain.reinforce('person', 'wag')).toEqual(['squirrel']);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person', 'squirrel']);
+    roll = 0.9;
+    expect(brain.chooseTrigger()).toBe('squirrel');
+
+    // Reset restores unlocks back to Tree only
+    brain.reset();
+    expect(brain.getUnlockedTriggers()).toEqual(['tree']);
+    expect(brain.getTriggerState('person').unlocked).toBe(false);
+    expect(brain.getTriggerState('squirrel').unlocked).toBe(false);
+  });
+
+  it('handles toggling Progressive Triggers Off/On and dynamic threshold changes cleanly', () => {
+    const brain = new CubeBrain({
+      greenReinforcementStep: 0.1,
+      triggerUnlockThreshold: 0.75,
+    });
+
+    expect(brain.getUnlockedTriggers()).toEqual(['tree']);
+
+    // Switching Off immediately activates all 3 triggers
+    brain.setProgressiveTriggers(false);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person', 'squirrel']);
+    expect(brain.getTriggerState('person').unlocked).toBe(true);
+    expect(brain.getTriggerState('squirrel').unlocked).toBe(true);
+
+    // Train Tree to 70% while Off (still < 75%)
+    brain.reinforce('tree', 'sniff');
+    brain.reinforce('tree', 'sniff');
+    expect(brain.getTriggerState('tree').greenProbability).toBe(0.7);
+
+    // Switching back On reflects current mastery: Tree is 70% < 75%, so only Tree is unlocked
+    brain.setProgressiveTriggers(true);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree']);
+
+    // Lowering threshold to 65% immediately unlocks Person (since Tree is at 70%)
+    expect(brain.setTriggerUnlockThreshold(0.65)).toEqual(['person']);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person']);
+
+    // Raising threshold back to 85% does not re-lock Person during the run
+    expect(brain.setTriggerUnlockThreshold(0.85)).toEqual([]);
+    expect(brain.getUnlockedTriggers()).toEqual(['tree', 'person']);
   });
 });

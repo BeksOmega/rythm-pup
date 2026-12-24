@@ -89,6 +89,7 @@ export interface TriggerBehaviorTelemetrySnapshot {
 
 export interface TriggerTelemetrySnapshot {
   trigger: TriggerType;
+  unlocked: boolean;
   greenProbability: number;
   redProbability: number;
   spawnedCount: number;
@@ -97,9 +98,20 @@ export interface TriggerTelemetrySnapshot {
   behaviors: readonly TriggerBehaviorTelemetrySnapshot[];
 }
 
+export interface TriggerUnlockEvent {
+  trigger: TriggerType;
+  beat: number;
+  timeSec: number;
+  threshold: number;
+}
+
 export interface BrainContextSnapshot {
   greenProbability: number;
   redProbability: number;
+  progressiveTriggersEnabled: boolean;
+  triggerUnlockThreshold: number;
+  unlockedTriggers: readonly TriggerType[];
+  unlockEvents: readonly TriggerUnlockEvent[];
   spawnedGreenCount: number;
   spawnedRedCount: number;
   totalSpawnedBoxes: number;
@@ -245,6 +257,7 @@ export class RunTelemetryTracker {
 
   private spawnedGreenCount = 0;
   private spawnedRedCount = 0;
+  private unlockEvents: TriggerUnlockEvent[] = [];
   private spawnedByTrigger: Record<
     TriggerType,
     {
@@ -296,6 +309,15 @@ export class RunTelemetryTracker {
         bucket.byBehavior[behavior] = (bucket.byBehavior[behavior] ?? 0) + 1;
       }
     }
+  }
+
+  recordTriggerUnlock(event: TriggerUnlockEvent): void {
+    this.unlockEvents.push({
+      trigger: event.trigger,
+      beat: roundTo(Math.max(0, event.beat), 1),
+      timeSec: roundTo(Math.max(0, event.timeSec), 2),
+      threshold: event.threshold,
+    });
   }
 
   recordTimeSample(
@@ -463,6 +485,7 @@ export class RunTelemetryTracker {
         const spawned = this.spawnedByTrigger[trigger];
         const snapshot: TriggerTelemetrySnapshot = {
           trigger,
+          unlocked: brainTrigger.unlocked,
           greenProbability: brainTrigger.greenProbability,
           redProbability: brainTrigger.redProbability,
           spawnedCount: spawned.total,
@@ -518,6 +541,10 @@ export class RunTelemetryTracker {
       brainContext: {
         greenProbability: brainState.greenProbability,
         redProbability: brainState.redProbability,
+        progressiveTriggersEnabled: brainState.progressiveTriggersEnabled,
+        triggerUnlockThreshold: brainState.triggerUnlockThreshold,
+        unlockedTriggers: [...brainState.unlockedTriggers],
+        unlockEvents: this.unlockEvents.map((event) => ({ ...event })),
         spawnedGreenCount: this.spawnedGreenCount,
         spawnedRedCount: this.spawnedRedCount,
         totalSpawnedBoxes,

@@ -52,6 +52,18 @@
         </div>
       </header>
 
+      <div
+        id="unlock-banner"
+        class="unlock-banner"
+        role="status"
+        aria-live="assertive"
+        hidden
+      >
+        <span class="unlock-banner-eyebrow">New Trigger Unlocked</span>
+        <span id="unlock-banner-title" class="unlock-banner-title">PERSON!</span>
+        <span id="unlock-banner-sub" class="unlock-banner-sub">Now entering the rhythm cycle</span>
+      </div>
+
       <div id="feedback-wrap" class="hud-feedback-wrap" aria-live="polite">
         <div id="feedback-badge" class="feedback-badge feedback-neutral">
           Press Start to begin the metronome
@@ -83,6 +95,15 @@
             aria-label="Display mode: Colors. Click to switch."
           >
             Display: Colors
+          </button>
+
+          <button
+            id="progressive-triggers-toggle-btn"
+            type="button"
+            class="btn-secondary btn-tuner is-active"
+            aria-label="Progressive Triggers: On. Click to switch to All Triggers."
+          >
+            Progressive: On
           </button>
 
           <label class="bpm-control" for="bpm-slider">
@@ -299,6 +320,10 @@
                 <div id="tel-brain-spawn-bar" class="tel-split-bar-green" style="width: 50%"></div>
               </div>
             </div>
+            <div class="tel-row">
+              <span class="tel-row-label">Active Triggers</span>
+              <span id="tel-brain-unlock-summary" class="tel-row-value">Tree (1/3)</span>
+            </div>
             <div id="tel-brain-triggers" class="tel-brain-triggers"></div>
           </div>
         </details>
@@ -353,6 +378,45 @@
       </div>
 
       <div class="tuner-body">
+        <section class="tuner-section">
+          <h3 class="tuner-section-title">Trigger Progression</h3>
+
+          <label class="tuner-toggle-row" for="tune-progressive-triggers">
+            <span class="tuner-label">Progressive Triggers</span>
+            <input
+              id="tune-progressive-triggers"
+              type="checkbox"
+              class="tuner-checkbox"
+              checked
+            />
+          </label>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-unlock-threshold-num">Trigger Unlock Threshold (%)</label>
+              <input
+                id="tune-unlock-threshold-num"
+                type="number"
+                class="tuner-number"
+                min="60"
+                max="90"
+                step="1"
+                value="75"
+              />
+            </div>
+            <input
+              id="tune-unlock-threshold-range"
+              type="range"
+              class="tuner-range"
+              min="60"
+              max="90"
+              step="1"
+              value="75"
+              aria-label="Trigger unlock threshold percentage"
+            />
+          </div>
+        </section>
+
         <section class="tuner-section">
           <h3 class="tuner-section-title">BPM Progression</h3>
 

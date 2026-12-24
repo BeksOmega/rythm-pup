@@ -4,7 +4,9 @@ import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
   BEHAVIOR_LABELS,
+  getUnlockPrerequisite,
   TRIGGER_LABELS,
+  TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
   type TriggerType,
 } from './rhythm/behaviors';
@@ -43,6 +45,7 @@ const FEEDBACK_OFFSET_BELOW_BRAIN_Y = 24;
 const FEEDBACK_BOTTOM_CLEARANCE_PX = 236;
 const POST_DEATH_RESTART_COOLDOWN_MS = 350;
 const TELEMETRY_REFRESH_INTERVAL_MS = 100;
+const UNLOCK_BANNER_DURATION_MS = 2800;
 const DUAL_DRAWER_MIN_VIEWPORT_WIDTH = 1080;
 
 const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
@@ -92,12 +95,13 @@ interface HitPulse {
   color: number;
 }
 
-type BrainPulseKind = ActiveBoxColor | 'warn';
+type BrainPulseKind = ActiveBoxColor | 'warn' | 'unlock';
 
 const BRAIN_PULSE_COLORS: Record<BrainPulseKind, number> = {
   green: BOX_COLORS.green.stroke,
   red: BOX_COLORS.red.stroke,
   warn: 0xf59e0b,
+  unlock: 0x38bdf8,
 };
 
 interface BrainPulse {
@@ -184,6 +188,15 @@ async function bootstrap(): Promise<void> {
   const displayModeToggleBtn = getRequiredElement<HTMLButtonElement>(
     'display-mode-toggle-btn',
   );
+  const progressiveTriggersToggleBtn = getRequiredElement<HTMLButtonElement>(
+    'progressive-triggers-toggle-btn',
+  );
+  const unlockBanner = getRequiredElement<HTMLDivElement>('unlock-banner');
+  const unlockBannerTitle = getRequiredElement<HTMLSpanElement>(
+    'unlock-banner-title',
+  );
+  const unlockBannerSub =
+    getRequiredElement<HTMLSpanElement>('unlock-banner-sub');
   const instructionsCue =
     getRequiredElement<HTMLSpanElement>('instructions-cue');
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
@@ -358,36 +371,38 @@ async function bootstrap(): Promise<void> {
   brainTitleLabel.position.set(0, 0);
   brainMeterContainer.addChild(brainTitleLabel);
 
-  const triggerRows: TriggerMeterRow[] = TRIGGERS.map((trigger, index) => {
-    const rowContainer = new Container();
-    rowContainer.position.set(0, 18 + index * BRAIN_ROW_HEIGHT);
+  const triggerRows: TriggerMeterRow[] = TRIGGER_UNLOCK_ORDER.map(
+    (trigger, index) => {
+      const rowContainer = new Container();
+      rowContainer.position.set(0, 18 + index * BRAIN_ROW_HEIGHT);
 
-    const nameLabel = createLabel(TRIGGER_LABELS[trigger].toUpperCase(), {
-      fontSize: 11,
-      fontWeight: '700',
-      fill: 0x94a3b8,
-      letterSpacing: 0.8,
-      anchorX: 0,
-    });
-    const barGraphics = new Graphics();
-    const detailLabel = createLabel('50% GOOD', {
-      fontSize: 10,
-      fontWeight: '600',
-      fill: 0xcbd5e1,
-      letterSpacing: 0.4,
-      anchorX: 0,
-    });
+      const nameLabel = createLabel(TRIGGER_LABELS[trigger].toUpperCase(), {
+        fontSize: 11,
+        fontWeight: '700',
+        fill: 0x94a3b8,
+        letterSpacing: 0.8,
+        anchorX: 0,
+      });
+      const barGraphics = new Graphics();
+      const detailLabel = createLabel('50% GOOD', {
+        fontSize: 10,
+        fontWeight: '600',
+        fill: 0xcbd5e1,
+        letterSpacing: 0.4,
+        anchorX: 0,
+      });
 
-    rowContainer.addChild(nameLabel, barGraphics, detailLabel);
-    brainMeterContainer.addChild(rowContainer);
-    return {
-      trigger,
-      container: rowContainer,
-      nameLabel,
-      barGraphics,
-      detailLabel,
-    };
-  });
+      rowContainer.addChild(nameLabel, barGraphics, detailLabel);
+      brainMeterContainer.addChild(rowContainer);
+      return {
+        trigger,
+        container: rowContainer,
+        nameLabel,
+        barGraphics,
+        detailLabel,
+      };
+    },
+  );
 
   stageRoot.addChild(
     groundGraphics,
@@ -607,8 +622,45 @@ async function bootstrap(): Promise<void> {
     squirrel: initialBrain.triggers.squirrel.greenProbability,
   };
   let bpmFlashTimeout: number | null = null;
+  let unlockBannerTimeout: number | null = null;
   let diedAtPerfMs = 0;
   let lastTelemetryRenderMs = 0;
+
+  const hideUnlockBanner = (): void => {
+    if (unlockBannerTimeout !== null) {
+      window.clearTimeout(unlockBannerTimeout);
+      unlockBannerTimeout = null;
+    }
+    unlockBanner.hidden = true;
+    unlockBanner.classList.remove('is-person', 'is-squirrel');
+  };
+
+  const showUnlockBanner = (trigger: TriggerType): void => {
+    const label = TRIGGER_LABELS[trigger].toUpperCase();
+    unlockBannerTitle.textContent = `${label}!`;
+    unlockBannerSub.textContent =
+      trigger === 'squirrel'
+        ? 'All 3 triggers are now active!'
+        : 'Now entering the rhythm cycle';
+    unlockBanner.classList.remove('is-person', 'is-squirrel');
+    if (trigger === 'person') {
+      unlockBanner.classList.add('is-person');
+    } else if (trigger === 'squirrel') {
+      unlockBanner.classList.add('is-squirrel');
+    }
+    // Restart entrance animation cleanly if triggered back-to-back
+    unlockBanner.hidden = true;
+    void unlockBanner.offsetWidth;
+    unlockBanner.hidden = false;
+
+    if (unlockBannerTimeout !== null) {
+      window.clearTimeout(unlockBannerTimeout);
+    }
+    unlockBannerTimeout = window.setTimeout(() => {
+      unlockBanner.hidden = true;
+      unlockBannerTimeout = null;
+    }, UNLOCK_BANNER_DURATION_MS);
+  };
 
   const triggerHitPulse = (color: number): void => {
     hitPulse.active = true;
@@ -646,22 +698,51 @@ async function bootstrap(): Promise<void> {
     pulseKind: BrainPulseKind,
     pulseTrigger: TriggerType | null,
   ): void => {
-    for (const row of triggerRows) {
+    const thresholdPct = Math.round(brainState.triggerUnlockThreshold * 100);
+    for (let rowIndex = 0; rowIndex < triggerRows.length; rowIndex += 1) {
+      const row = triggerRows[rowIndex];
+      if (!row) {
+        continue;
+      }
       const trigger = row.trigger;
       const triggerState = brainState.triggers[trigger];
+      const isUnlocked = triggerState.unlocked;
       const greenProb = displayedGreenProbByTrigger[trigger];
-      const isActive = activeTrigger === trigger;
+      const isActive = isUnlocked && activeTrigger === trigger;
       const rowPulse = pulseTrigger === trigger ? pulseStrength : 0;
 
+      const barTop = -BRAIN_BAR_HEIGHT / 2;
+      row.barGraphics.clear();
+
+      if (!isUnlocked) {
+        row.container.alpha = 0.5;
+        row.nameLabel.style.fill = 0x64748b;
+        row.barGraphics
+          .roundRect(
+            brainBarStartX,
+            barTop,
+            brainBarWidth,
+            BRAIN_BAR_HEIGHT,
+            BRAIN_BAR_RADIUS,
+          )
+          .fill({ color: 0x1e293b, alpha: 0.9 })
+          .stroke({ width: 1.1, color: 0x475569, alpha: 0.75 });
+
+        const prereq = getUnlockPrerequisite(trigger);
+        row.detailLabel.text = prereq
+          ? `LOCKED · ${TRIGGER_LABELS[prereq]} ${thresholdPct}%`
+          : 'LOCKED';
+        row.detailLabel.style.fill = 0x94a3b8;
+        continue;
+      }
+
+      row.container.alpha = 1;
       row.nameLabel.style.fill = isActive
         ? TRIGGER_COLORS[trigger].stroke
         : 0x94a3b8;
 
       const greenWidth = brainBarWidth * greenProb;
       const splitX = brainBarStartX + greenWidth;
-      const barTop = -BRAIN_BAR_HEIGHT / 2;
-
-      row.barGraphics.clear();
 
       // Base track (red right half)
       row.barGraphics
@@ -716,6 +797,21 @@ async function bootstrap(): Promise<void> {
         .lineTo(midX, barTop + BRAIN_BAR_HEIGHT + 2)
         .stroke({ width: 1.2, color: 0x94a3b8, alpha: 0.65 });
 
+      // Subtle unlock threshold tick when the next trigger is still locked
+      const nextTrigger = TRIGGER_UNLOCK_ORDER[rowIndex + 1];
+      if (
+        brainState.progressiveTriggersEnabled &&
+        nextTrigger &&
+        !brainState.triggers[nextTrigger].unlocked
+      ) {
+        const thresholdX =
+          brainBarStartX + brainBarWidth * brainState.triggerUnlockThreshold;
+        row.barGraphics
+          .moveTo(thresholdX, barTop - 3)
+          .lineTo(thresholdX, barTop + BRAIN_BAR_HEIGHT + 3)
+          .stroke({ width: 1.8, color: 0xfde047, alpha: 0.95 });
+      }
+
       // Learned tendency marker pill
       row.barGraphics
         .roundRect(splitX - 2, barTop - 2.5, 4, BRAIN_BAR_HEIGHT + 5, 2)
@@ -754,6 +850,20 @@ async function bootstrap(): Promise<void> {
       ? 'GREEN'
       : 'good for the trigger';
     instructionsCue.classList.toggle('text-green', showPupColors);
+  };
+
+  const updateProgressiveTriggersUi = (tuning: GameTuningConfig): void => {
+    const enabled = tuning.progressiveTriggersEnabled;
+    progressiveTriggersToggleBtn.textContent = enabled
+      ? 'Progressive: On'
+      : 'All Triggers';
+    progressiveTriggersToggleBtn.setAttribute(
+      'aria-label',
+      enabled
+        ? 'Progressive Triggers: On. Click to switch to All Triggers.'
+        : 'All Triggers active. Click to switch to Progressive Triggers.',
+    );
+    progressiveTriggersToggleBtn.classList.toggle('is-active', enabled);
   };
 
   const updateBpmReadout = (bpm: number): void => {
@@ -801,6 +911,7 @@ async function bootstrap(): Promise<void> {
 
   const showGameOver = (stats: RunStats): void => {
     audio.stop();
+    hideUnlockBanner();
     diedAtPerfMs = performance.now();
     updateControlsUi(false);
 
@@ -815,6 +926,7 @@ async function bootstrap(): Promise<void> {
 
   const startRun = (): void => {
     hideGameOver();
+    hideUnlockBanner();
     void audio.start((startTimeSec) => {
       engine.start(startTimeSec);
       scoreValue.textContent = String(engine.getScore());
@@ -846,10 +958,21 @@ async function bootstrap(): Promise<void> {
   const tunerPanel = initTunerPanel({
     getTuning: () => engine.getTuning(),
     onUpdate: (partial) => {
+      const beforeUnlocked = new Set(engine.getBrainState().unlockedTriggers);
       const updated = engine.updateTuning(partial, audio.getCurrentTime());
+      const afterBrain = engine.getBrainState();
       updateBpmReadout(engine.getBpm());
       updateRampTag(updated);
+      updateProgressiveTriggersUi(updated);
       updateStreakUi(engine.getStreakState());
+      if (updated.progressiveTriggersEnabled && engine.isRunning()) {
+        for (const trigger of afterBrain.unlockedTriggers) {
+          if (!beforeUnlocked.has(trigger)) {
+            showUnlockBanner(trigger);
+            triggerBrainPulse('unlock', trigger, 1.15);
+          }
+        }
+      }
       if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
         showGameOver(engine.getRunStats(audio.getCurrentTime()));
       } else if (telemetryPanel.isOpen()) {
@@ -869,6 +992,7 @@ async function bootstrap(): Promise<void> {
 
   updateBpmReadout(engine.getBpm());
   updateRampTag(engine.getTuning());
+  updateProgressiveTriggersUi(engine.getTuning());
   updateStreakUi(engine.getStreakState());
   updateDisplayModeUi();
 
@@ -878,6 +1002,7 @@ async function bootstrap(): Promise<void> {
     if (engine.isRunning()) {
       audio.stop();
       engine.stop();
+      hideUnlockBanner();
       updateBpmReadout(engine.getBpm());
       hideGameOver();
       updateControlsUi(false);
@@ -904,17 +1029,18 @@ async function bootstrap(): Promise<void> {
     tunerPanel.open();
   });
 
-  // Reset Brain button (returns all triggers to neutral 50/50)
+  // Reset Brain button (returns all triggers to neutral 50/50 and resets unlock progression)
   resetBrainBtn.addEventListener('click', () => {
     resetBrainBtn.blur();
     engine.resetBrain();
+    hideUnlockBanner();
     if (telemetryPanel.isOpen()) {
       telemetryPanel.render();
     }
-    setFeedback(
-      'Brain reset — all triggers back to 50% Good / 50% Bad',
-      'neutral',
-    );
+    const resetMessage = engine.getTuning().progressiveTriggersEnabled
+      ? 'Brain reset — back to Tree (50/50) with progressive unlocks reset'
+      : 'Brain reset — all triggers back to 50% Good / 50% Bad';
+    setFeedback(resetMessage, 'neutral');
   });
 
   // Cycle display mode: Colors -> Words -> Pictures
@@ -924,6 +1050,30 @@ async function bootstrap(): Promise<void> {
       (DISPLAY_MODES.indexOf(displayMode) + 1) % DISPLAY_MODES.length;
     displayMode = DISPLAY_MODES[nextIndex] ?? 'colors';
     updateDisplayModeUi();
+  });
+
+  // Toggle Progressive Triggers (On <-> All Triggers)
+  progressiveTriggersToggleBtn.addEventListener('click', () => {
+    progressiveTriggersToggleBtn.blur();
+    const nextEnabled = !engine.getTuning().progressiveTriggersEnabled;
+    const updated = engine.updateTuning(
+      { progressiveTriggersEnabled: nextEnabled },
+      audio.getCurrentTime(),
+    );
+    updateProgressiveTriggersUi(updated);
+    tunerPanel.syncFromTuning(updated);
+    if (!nextEnabled) {
+      hideUnlockBanner();
+    }
+    if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+    }
+    setFeedback(
+      nextEnabled
+        ? `Progressive Triggers ON — unlock at ${updated.triggerUnlockThresholdPct}% mastery`
+        : 'All Triggers active — Tree, Person, and Squirrel enabled',
+      'neutral',
+    );
   });
 
   // Live BPM slider
@@ -996,6 +1146,15 @@ async function bootstrap(): Promise<void> {
       result.outcome === 'too-late'
     ) {
       triggerHitPulse(0xf59e0b);
+    }
+
+    if (result.unlockedTriggers.length > 0) {
+      const latestUnlocked =
+        result.unlockedTriggers[result.unlockedTriggers.length - 1];
+      if (latestUnlocked) {
+        showUnlockBanner(latestUnlocked);
+        triggerBrainPulse('unlock', latestUnlocked, 1.15);
+      }
     }
 
     if (result.justDied) {

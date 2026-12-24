@@ -3,7 +3,9 @@ import {
   type ActiveBoxColor,
   type BehaviorType,
   getBehaviorColor,
+  getUnlockPrerequisite,
   TRIGGER_BEHAVIORS,
+  TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
   type TriggerType,
 } from '../rhythm/behaviors';
@@ -47,5 +49,12 @@ describe('Trigger-to-behavior classification', () => {
     expect(() => getBehaviorColor('tree', 'wag')).toThrow();
     expect(() => getBehaviorColor('squirrel', 'pee')).toThrow();
     expect(() => getBehaviorColor('person', 'zoomies')).toThrow();
+  });
+
+  it('defines progressive trigger unlock order Tree -> Person -> Squirrel', () => {
+    expect(TRIGGER_UNLOCK_ORDER).toEqual(['tree', 'person', 'squirrel']);
+    expect(getUnlockPrerequisite('tree')).toBeNull();
+    expect(getUnlockPrerequisite('person')).toBe('tree');
+    expect(getUnlockPrerequisite('squirrel')).toBe('person');
   });
 });

@@ -1,12 +1,14 @@
 import {
   BEHAVIOR_LABELS,
+  getUnlockPrerequisite,
   TRIGGER_LABELS,
-  TRIGGERS,
+  TRIGGER_UNLOCK_ORDER,
   type TriggerType,
 } from '../rhythm/behaviors';
 import type { DeathReason } from '../rhythm/gameEngine';
 import type {
   BpmBandStats,
+  BrainContextSnapshot,
   CompletedRunRecord,
   TelemetryExportPayload,
   TelemetrySnapshot,
@@ -165,18 +167,36 @@ function renderBpmBands(
   tbody.replaceChildren(fragment);
 }
 
+function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
+  if (!brainContext.progressiveTriggersEnabled) {
+    return 'All 3 active (Progressive Off)';
+  }
+  const eventByTrigger = new Map(
+    brainContext.unlockEvents.map((event) => [event.trigger, event]),
+  );
+  const parts = brainContext.unlockedTriggers.map((trigger) => {
+    const label = TRIGGER_LABELS[trigger];
+    const event = eventByTrigger.get(trigger);
+    return event ? `${label} (b${Math.round(event.beat)})` : label;
+  });
+  return `${parts.join(' → ')} (${brainContext.unlockedTriggers.length}/${TRIGGER_UNLOCK_ORDER.length})`;
+}
+
 function renderTriggerBreakdown(
   container: HTMLDivElement,
   triggers: Record<TriggerType, TriggerTelemetrySnapshot>,
+  thresholdPct: number,
 ): void {
   const fragment = document.createDocumentFragment();
-  for (const trigger of TRIGGERS) {
+  for (const trigger of TRIGGER_UNLOCK_ORDER) {
     const info = triggers[trigger];
     const greenPct = Math.round(info.greenProbability * 100);
     const redPct = 100 - greenPct;
 
     const card = document.createElement('div');
-    card.className = 'tel-trigger-card';
+    card.className = info.unlocked
+      ? 'tel-trigger-card'
+      : 'tel-trigger-card is-locked';
 
     const head = document.createElement('div');
     head.className = 'tel-trigger-head';
@@ -185,18 +205,29 @@ function renderTriggerBreakdown(
     name.className = 'tel-trigger-name';
     name.textContent = TRIGGER_LABELS[trigger];
 
-    const prob = document.createElement('span');
-    prob.className = 'tel-trigger-prob';
-    prob.textContent = `G ${greenPct}% / R ${redPct}% (${info.spawnedCount}x)`;
-
-    head.append(name, prob);
+    if (info.unlocked) {
+      const prob = document.createElement('span');
+      prob.className = 'tel-trigger-prob';
+      prob.textContent = `G ${greenPct}% / R ${redPct}% (${info.spawnedCount}x)`;
+      head.append(name, prob);
+    } else {
+      const prereq = getUnlockPrerequisite(trigger);
+      const badge = document.createElement('span');
+      badge.className = 'tel-lock-badge';
+      badge.textContent = prereq
+        ? `LOCKED · ${TRIGGER_LABELS[prereq]} ${thresholdPct}%`
+        : 'LOCKED';
+      head.append(name, badge);
+    }
 
     const bar = document.createElement('div');
-    bar.className = 'tel-split-bar';
-    const fill = document.createElement('div');
-    fill.className = 'tel-split-bar-green';
-    fill.style.width = `${greenPct}%`;
-    bar.appendChild(fill);
+    bar.className = info.unlocked ? 'tel-split-bar' : 'tel-split-bar is-locked';
+    if (info.unlocked) {
+      const fill = document.createElement('div');
+      fill.className = 'tel-split-bar-green';
+      fill.style.width = `${greenPct}%`;
+      bar.appendChild(fill);
+    }
 
     const chips = document.createElement('div');
     chips.className = 'tel-trigger-behaviors';
@@ -353,6 +384,9 @@ export function initTelemetryPanel(
   const brainSpawnBar = getRequiredElement<HTMLDivElement>(
     'tel-brain-spawn-bar',
   );
+  const brainUnlockSummaryEl = getRequiredElement<HTMLSpanElement>(
+    'tel-brain-unlock-summary',
+  );
   const brainTriggersEl =
     getRequiredElement<HTMLDivElement>('tel-brain-triggers');
 
@@ -434,7 +468,12 @@ export function initTelemetryPanel(
       brainSpawnText.textContent = 'No boxes spawned yet';
       brainSpawnBar.style.width = '50%';
     }
-    renderTriggerBreakdown(brainTriggersEl, brainContext.triggers);
+    brainUnlockSummaryEl.textContent = formatUnlockSummary(brainContext);
+    renderTriggerBreakdown(
+      brainTriggersEl,
+      brainContext.triggers,
+      Math.round(brainContext.triggerUnlockThreshold * 100),
+    );
 
     // Run History (only rebuild DOM when history changes)
     const latestRunId = history[0]?.id ?? null;

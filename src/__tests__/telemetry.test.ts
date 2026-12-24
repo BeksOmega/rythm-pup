@@ -66,6 +66,7 @@ describe('RhythmGameEngine telemetry tracking', () => {
       tuning: {
         startingBpm: 120,
         autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: false,
         startingStreak: 50,
         maxStreak: 100,
         greenHitGain: 6,

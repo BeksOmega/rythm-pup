@@ -68,6 +68,8 @@ export interface JudgmentResult {
   score: number;
   /** Snapshot of the cube brain's learned probabilities after this judgment. */
   brain: CubeBrainState;
+  /** Triggers newly unlocked by this judgment (in unlock order). */
+  unlockedTriggers: readonly TriggerType[];
   /** Signed change applied to the streak meter by this judgment. */
   streakDelta: number;
   /** Snapshot of the streak / health state after this judgment. */
@@ -196,6 +198,8 @@ export class RhythmGameEngine {
     this.clock = new BeatClock(this.tuning.startingBpm);
     this.peakBpm = this.clock.getBpm();
     this.brain = new CubeBrain({
+      progressiveTriggersEnabled: this.tuning.progressiveTriggersEnabled,
+      triggerUnlockThreshold: this.tuning.triggerUnlockThresholdPct / 100,
       ...options.brainOptions,
       random: options.random,
     });
@@ -295,6 +299,32 @@ export class RhythmGameEngine {
     const previous = this.tuning;
     this.requestedTuning = { ...this.requestedTuning, ...partial };
     this.tuning = sanitizeGameTuning(this.requestedTuning);
+
+    if (
+      previous.progressiveTriggersEnabled !==
+      this.tuning.progressiveTriggersEnabled
+    ) {
+      this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
+    }
+    if (
+      previous.triggerUnlockThresholdPct !==
+      this.tuning.triggerUnlockThresholdPct
+    ) {
+      const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
+        this.tuning.triggerUnlockThresholdPct / 100,
+      );
+      if (this.status === 'running' && atTimeSec !== undefined) {
+        const beat = Math.max(0, this.clock.getBeatPosition(atTimeSec));
+        for (const trigger of newlyUnlocked) {
+          this.telemetry.recordTriggerUnlock({
+            trigger,
+            beat,
+            timeSec: atTimeSec - this.runStartTimeSec,
+            threshold: this.tuning.triggerUnlockThresholdPct / 100,
+          });
+        }
+      }
+    }
 
     if (this.status === 'idle') {
       this.clock.setBpm(this.tuning.startingBpm, atTimeSec ?? 0);
@@ -507,12 +537,21 @@ export class RhythmGameEngine {
     let outcome: HitOutcome;
     let streakDelta = 0;
     let pendingDeathReason: DeathReason | null = null;
+    let unlockedTriggers: TriggerType[] = [];
 
     if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
-      this.brain.reinforce(cycle.trigger, cycle.behavior);
+      unlockedTriggers = this.brain.reinforce(cycle.trigger, cycle.behavior);
+      for (const unlocked of unlockedTriggers) {
+        this.telemetry.recordTriggerUnlock({
+          trigger: unlocked,
+          beat: Math.max(0, beatFloat),
+          timeSec: pressTimeSec - this.runStartTimeSec,
+          threshold: this.tuning.triggerUnlockThresholdPct / 100,
+        });
+      }
       if (cycle.color === 'green') {
         this.score += 1;
         outcome = 'hit';
@@ -558,6 +597,7 @@ export class RhythmGameEngine {
       behavior: cycle.behavior,
       score: this.score,
       brain: this.brain.getState(),
+      unlockedTriggers,
       streakDelta,
       streak: streakState,
       justDied: pendingDeathReason !== null,

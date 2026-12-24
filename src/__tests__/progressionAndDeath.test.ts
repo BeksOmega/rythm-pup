@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { MAX_BPM, MIN_BPM } from '../rhythm/beatClock';
 import { RhythmGameEngine } from '../rhythm/gameEngine';
 import { StreakTracker } from '../rhythm/streakTracker';
-import { DEFAULT_GAME_TUNING, sanitizeGameTuning } from '../rhythm/tuning';
+import {
+  DEFAULT_GAME_TUNING,
+  MAX_TRIGGER_UNLOCK_THRESHOLD_PCT,
+  MIN_TRIGGER_UNLOCK_THRESHOLD_PCT,
+  sanitizeGameTuning,
+} from '../rhythm/tuning';
 import { createSequenceRandom } from './helpers';
 
 describe('sanitizeGameTuning', () => {
@@ -21,6 +26,7 @@ describe('sanitizeGameTuning', () => {
       startingStreak: 5, // <= deathThreshold -> raised to deathThreshold + 1 (maxStreak)
       greenHitGain: -10,
       redHitPenalty: 999,
+      triggerUnlockThresholdPct: 99,
     });
 
     expect(sanitized.startingBpm).toBe(170);
@@ -32,10 +38,20 @@ describe('sanitizeGameTuning', () => {
     expect(sanitized.startingStreak).toBe(20);
     expect(sanitized.greenHitGain).toBe(0);
     expect(sanitized.redHitPenalty).toBe(50);
+    expect(sanitized.triggerUnlockThresholdPct).toBe(
+      MAX_TRIGGER_UNLOCK_THRESHOLD_PCT,
+    );
 
-    const lowBpm = sanitizeGameTuning({ startingBpm: 10, maxBpm: 999 });
+    const lowBpm = sanitizeGameTuning({
+      startingBpm: 10,
+      maxBpm: 999,
+      triggerUnlockThresholdPct: 20,
+    });
     expect(lowBpm.startingBpm).toBe(MIN_BPM);
     expect(lowBpm.maxBpm).toBe(MAX_BPM);
+    expect(lowBpm.triggerUnlockThresholdPct).toBe(
+      MIN_TRIGGER_UNLOCK_THRESHOLD_PCT,
+    );
   });
 
   it('re-clamps inherited startingStreak and deathThreshold when only maxStreak is lowered', () => {
@@ -288,6 +304,7 @@ describe('RhythmGameEngine streak, death, and restart', () => {
       tuning: {
         startingBpm: 120,
         autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: false,
         startingStreak: 50,
         maxStreak: 100,
         greenHitGain: 7,

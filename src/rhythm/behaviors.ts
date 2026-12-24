@@ -21,6 +21,26 @@ export const TRIGGERS: readonly TriggerType[] = [
   'squirrel',
 ] as const;
 
+/**
+ * Progressive trigger introduction order: Tree starts unlocked,
+ * mastering Tree unlocks Person, and mastering Person unlocks Squirrel.
+ */
+export const TRIGGER_UNLOCK_ORDER: readonly TriggerType[] = [
+  'tree',
+  'person',
+  'squirrel',
+] as const;
+
+export function getUnlockPrerequisite(
+  trigger: TriggerType,
+): TriggerType | null {
+  const index = TRIGGER_UNLOCK_ORDER.indexOf(trigger);
+  if (index <= 0) {
+    return null;
+  }
+  return TRIGGER_UNLOCK_ORDER[index - 1] ?? null;
+}
+
 export const TRIGGER_LABELS: Record<TriggerType, string> = {
   person: 'Person',
   tree: 'Tree',

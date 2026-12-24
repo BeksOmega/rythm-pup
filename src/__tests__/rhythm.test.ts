@@ -93,6 +93,7 @@ describe('Jump / rest alternation & color assignment', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.1, 0.4, 0.9]),
+      tuning: { progressiveTriggersEnabled: false },
     });
 
     // Neutral before starting
@@ -326,6 +327,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.2, 0.0, 0.55, 0.4, 0.55]),
+      tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -369,6 +371,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.2, 0.0, 0.8, 0.0, 0.55]),
+      tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -414,6 +417,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: () => 0.1, // always person -> wag (green)
+      tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -466,6 +470,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: createSequenceRandom([0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+      tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         initialGreenProbability: 0.6,
         greenReinforcementStep: 0.1,
@@ -502,6 +507,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     const engine = new RhythmGameEngine({
       initialBpm: 120,
       random: () => 0.1, // always person -> wag (green)
+      tuning: { progressiveTriggersEnabled: false },
       brainOptions: {
         greenReinforcementStep: 0.1,
         redReinforcementStep: 0.1,
@@ -523,5 +529,83 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().greenProbability).toBe(0.5);
     expect(engine.getBrainState().redProbability).toBe(0.5);
     expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.5);
+  });
+
+  it('progressively unlocks Person and Squirrel via gameplay, records telemetry unlock events, and resets on resetBrain/restart', () => {
+    // Roll 0.9 for trigger (picks latest unlocked trigger), 0.1 for behavior (always green)
+    let call = 0;
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // landing beats at 0.5s, 1.5s, 2.5s, ...
+      random: () => {
+        const isTriggerRoll = call % 2 === 0;
+        call += 1;
+        return isTriggerRoll ? 0.9 : 0.1;
+      },
+      brainOptions: {
+        greenReinforcementStep: 0.15,
+      },
+      tuning: {
+        autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 75,
+      },
+    });
+
+    engine.start(0);
+    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
+
+    // Cycle 0: Tree 0.50 -> 0.65 (no unlock yet)
+    const hit0 = engine.judgePress(0.5);
+    expect(hit0.trigger).toBe('tree');
+    expect(hit0.unlockedTriggers).toEqual([]);
+
+    // Cycle 1: Tree 0.65 -> 0.80 (>= 0.75) unlocks Person!
+    const hit1 = engine.judgePress(1.5);
+    expect(hit1.trigger).toBe('tree');
+    expect(hit1.unlockedTriggers).toEqual(['person']);
+    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree', 'person']);
+
+    // Cycle 2: trigger roll 0.9 now selects Person -> wag (green), 0.50 -> 0.65
+    const hit2 = engine.judgePress(2.5);
+    expect(hit2.trigger).toBe('person');
+    expect(hit2.unlockedTriggers).toEqual([]);
+
+    // Cycle 3: Person 0.65 -> 0.80 (>= 0.75) unlocks Squirrel!
+    const hit3 = engine.judgePress(3.5);
+    expect(hit3.trigger).toBe('person');
+    expect(hit3.unlockedTriggers).toEqual(['squirrel']);
+    expect(engine.getBrainState().unlockedTriggers).toEqual([
+      'tree',
+      'person',
+      'squirrel',
+    ]);
+
+    // Telemetry recorded both unlock events
+    const tel = engine.getTelemetry();
+    expect(tel.brainContext.unlockEvents.map((e) => e.trigger)).toEqual([
+      'person',
+      'squirrel',
+    ]);
+    expect(tel.brainContext.unlockedTriggers).toEqual([
+      'tree',
+      'person',
+      'squirrel',
+    ]);
+
+    // resetBrain() returns unlocked progression back to Tree only
+    engine.resetBrain();
+    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
+
+    // Restarting after a run also resets unlocked progression back to Tree only
+    engine.updateTuning({ progressiveTriggersEnabled: false });
+    expect(engine.getBrainState().unlockedTriggers).toEqual([
+      'tree',
+      'person',
+      'squirrel',
+    ]);
+    engine.updateTuning({ progressiveTriggersEnabled: true });
+    engine.start(10);
+    expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
+    expect(engine.getTelemetry().brainContext.unlockEvents).toEqual([]);
   });
 });
