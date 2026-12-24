@@ -433,13 +433,11 @@ body {
   font-weight: 700;
 }
 
-/* Collapsible Side Telemetry Drawer */
-.telemetry-panel {
+/* Collapsible Side Drawers */
+.side-drawer {
   position: fixed;
   top: 16px;
-  left: 16px;
   bottom: 16px;
-  width: 348px;
   max-width: calc(100vw - 32px);
   background: rgba(18, 24, 38, 0.96);
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -450,7 +448,6 @@ body {
   flex-direction: column;
   z-index: 30;
   pointer-events: auto;
-  transform: translateX(calc(-100% - 24px));
   opacity: 0;
   visibility: hidden;
   transition:
@@ -459,10 +456,17 @@ body {
     visibility 180ms ease;
 }
 
-.telemetry-panel.is-open {
+.side-drawer.is-open {
   transform: translateX(0);
   opacity: 1;
   visibility: visible;
+}
+
+/* Collapsible Side Telemetry Drawer */
+.telemetry-panel {
+  left: 16px;
+  width: 348px;
+  transform: translateX(calc(-100% - 24px));
 }
 
 .btn-secondary.is-copied {
@@ -767,34 +771,9 @@ body {
 
 /* Collapsible Balance Tuners Drawer */
 .tuner-panel {
-  position: fixed;
-  top: 16px;
   right: 16px;
-  bottom: 16px;
   width: 336px;
-  max-width: calc(100vw - 32px);
-  background: rgba(18, 24, 38, 0.96);
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.65);
-  backdrop-filter: blur(12px);
-  display: flex;
-  flex-direction: column;
-  z-index: 30;
-  pointer-events: auto;
   transform: translateX(calc(100% + 24px));
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease,
-    visibility 180ms ease;
-}
-
-.tuner-panel.is-open {
-  transform: translateX(0);
-  opacity: 1;
-  visibility: visible;
 }
 
 .tuner-header {
