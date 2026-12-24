@@ -1,4 +1,4 @@
-import { clampBpm, DEFAULT_BPM } from './beatClock';
+import { DEFAULT_BPM, MAX_BPM, MIN_BPM } from './beatClock';
 
 export type BpmRampIntervalUnit = 'beats' | 'seconds';
 
@@ -97,20 +97,18 @@ export function sanitizeGameTuning(
       ? partial.autoSpeedUpEnabled
       : DEFAULT_GAME_TUNING.autoSpeedUpEnabled;
 
-  const startingBpm = Math.round(
-    clampBpm(
-      partial.startingBpm !== undefined && Number.isFinite(partial.startingBpm)
-        ? partial.startingBpm
-        : DEFAULT_GAME_TUNING.startingBpm,
-    ),
+  const startingBpm = clampInt(
+    partial.startingBpm,
+    DEFAULT_GAME_TUNING.startingBpm,
+    MIN_BPM,
+    MAX_BPM,
   );
 
-  const requestedMaxBpm = Math.round(
-    clampBpm(
-      partial.maxBpm !== undefined && Number.isFinite(partial.maxBpm)
-        ? partial.maxBpm
-        : DEFAULT_GAME_TUNING.maxBpm,
-    ),
+  const requestedMaxBpm = clampInt(
+    partial.maxBpm,
+    DEFAULT_GAME_TUNING.maxBpm,
+    MIN_BPM,
+    MAX_BPM,
   );
   const maxBpm = Math.max(startingBpm, requestedMaxBpm);
 
