@@ -36,7 +36,16 @@ export interface StreakConfig {
   offBeatPenalty: number;
 }
 
-export type GameTuningConfig = BpmRampConfig & StreakConfig;
+interface TriggerProgressionConfig {
+  /** Whether triggers unlock progressively based on brain mastery (Tree -> Person -> Squirrel). */
+  progressiveTriggersEnabled: boolean;
+  /** Good-behavior probability percentage (60-90%) required to unlock the next trigger. */
+  triggerUnlockThresholdPct: number;
+}
+
+export type GameTuningConfig = BpmRampConfig &
+  StreakConfig &
+  TriggerProgressionConfig;
 
 export const MIN_BPM_INCREASE_AMOUNT = 1;
 export const MAX_BPM_INCREASE_AMOUNT = 30;
@@ -47,6 +56,9 @@ export const MIN_MAX_STREAK = 10;
 export const MAX_MAX_STREAK = 200;
 export const MIN_STREAK_DELTA = 0;
 export const MAX_STREAK_DELTA = 50;
+
+export const MIN_TRIGGER_UNLOCK_THRESHOLD_PCT = 60;
+export const MAX_TRIGGER_UNLOCK_THRESHOLD_PCT = 90;
 
 export const DEFAULT_GAME_TUNING: Readonly<GameTuningConfig> = Object.freeze({
   autoSpeedUpEnabled: true,
@@ -63,6 +75,8 @@ export const DEFAULT_GAME_TUNING: Readonly<GameTuningConfig> = Object.freeze({
   missedGreenPenalty: 12,
   redHitPenalty: 18,
   offBeatPenalty: 8,
+  progressiveTriggersEnabled: true,
+  triggerUnlockThresholdPct: 75,
 });
 
 function clampFinite(
@@ -189,6 +203,18 @@ export function sanitizeGameTuning(
     MAX_STREAK_DELTA,
   );
 
+  const progressiveTriggersEnabled =
+    typeof partial.progressiveTriggersEnabled === 'boolean'
+      ? partial.progressiveTriggersEnabled
+      : DEFAULT_GAME_TUNING.progressiveTriggersEnabled;
+
+  const triggerUnlockThresholdPct = clampInt(
+    partial.triggerUnlockThresholdPct,
+    DEFAULT_GAME_TUNING.triggerUnlockThresholdPct,
+    MIN_TRIGGER_UNLOCK_THRESHOLD_PCT,
+    MAX_TRIGGER_UNLOCK_THRESHOLD_PCT,
+  );
+
   return {
     autoSpeedUpEnabled,
     startingBpm,
@@ -204,5 +230,7 @@ export function sanitizeGameTuning(
     missedGreenPenalty,
     redHitPenalty,
     offBeatPenalty,
+    progressiveTriggersEnabled,
+    triggerUnlockThresholdPct,
   };
 }

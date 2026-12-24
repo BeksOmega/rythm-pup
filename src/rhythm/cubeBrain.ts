@@ -1,4 +1,14 @@
-export type ActiveBoxColor = 'green' | 'red';
+import {
+  type ActiveBoxColor,
+  type BehaviorType,
+  type PupReaction,
+  TRIGGER_BEHAVIORS,
+  TRIGGER_UNLOCK_ORDER,
+  TRIGGERS,
+  type TriggerType,
+} from './behaviors';
+
+export type { ActiveBoxColor, BehaviorType, PupReaction, TriggerType };
 
 export const MIN_GREEN_PROBABILITY = 0.5;
 export const MAX_GREEN_PROBABILITY = 0.9;
@@ -6,44 +16,101 @@ export const DEFAULT_INITIAL_GREEN_PROBABILITY = 0.5;
 export const DEFAULT_GREEN_REINFORCEMENT_STEP = 0.06;
 export const DEFAULT_RED_REINFORCEMENT_STEP = 0.18;
 export const DEFAULT_GREEN_MISS_STEP = 0.04;
+export const DEFAULT_PROGRESSIVE_TRIGGERS_ENABLED = true;
+export const DEFAULT_TRIGGER_UNLOCK_THRESHOLD = 0.75;
+
+const THRESHOLD_EPSILON = 1e-9;
 
 export interface CubeBrainOptions {
-  /** Starting probability of selecting green (default: 0.5). */
+  /** Starting probability of selecting a good (green) behavior per trigger (default: 0.5). */
   initialGreenProbability?: number;
-  /** Probability shift toward green applied per on-beat green hit (default: 0.06). */
+  /** Probability shift toward good applied per on-beat good hit (default: 0.06). */
   greenReinforcementStep?: number;
-  /** Probability drop from green applied per on-beat red hit (default: 0.18). */
+  /** Probability drop from good applied per on-beat bad hit (default: 0.18). */
   redReinforcementStep?: number;
-  /** Smaller probability drop applied when a green landing beat is missed (default: 0.04). */
+  /** Smaller probability drop applied when a good landing beat is missed (default: 0.04). */
   greenMissStep?: number;
+  /** Whether triggers unlock progressively (Tree -> Other Dog -> Person -> Squirrel) based on mastery (default: true). */
+  progressiveTriggersEnabled?: boolean;
+  /** Good-behavior probability threshold in [0.6, 0.9] required to unlock the next trigger (default: 0.75). */
+  triggerUnlockThreshold?: number;
   /** Injectable RNG returning a value in [0, 1) for deterministic testing. */
   random?: () => number;
 }
 
-export interface CubeBrainState {
-  /** Current learned probability of selecting green on the next cycle. */
-  greenProbability: number;
-  /** Current learned probability of selecting red on the next cycle (1 - greenProbability). */
-  redProbability: number;
+export interface BehaviorProbabilityState {
+  readonly behavior: BehaviorType;
+  readonly color: ActiveBoxColor;
+  readonly probability: number;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+export interface TriggerBrainState {
+  readonly trigger: TriggerType;
+  /** Whether this trigger is currently unlocked and eligible for sampling. */
+  readonly unlocked: boolean;
+  /** Total learned probability of selecting a good (green) behavior for this trigger. */
+  readonly greenProbability: number;
+  /** Total learned probability of selecting a bad (red) behavior for this trigger. */
+  readonly redProbability: number;
+  /** Learned probability for each behavior belonging to this trigger. */
+  readonly behaviors: readonly BehaviorProbabilityState[];
+}
+
+export interface CubeBrainState {
+  /** Average learned good (green) probability across all triggers. */
+  greenProbability: number;
+  /** Average learned bad (red) probability across all triggers (1 - greenProbability). */
+  redProbability: number;
+  /** Whether progressive trigger unlocking is currently enabled. */
+  progressiveTriggersEnabled: boolean;
+  /** Mastery threshold (in [0, 1]) required to unlock the next trigger. */
+  triggerUnlockThreshold: number;
+  /** Triggers currently eligible to be sampled, in unlock order. */
+  unlockedTriggers: readonly TriggerType[];
+  /** Per-trigger learned probability breakdown. */
+  triggers: Record<TriggerType, TriggerBrainState>;
 }
 
 function roundProbability(value: number): number {
   return Math.round(value * 1_000_000) / 1_000_000;
 }
 
+function normalizeProbabilities(probs: number[]): number[] {
+  const rounded = probs.map((p) => roundProbability(Math.max(0, p)));
+  let sumExceptLast = 0;
+  for (let i = 0; i < rounded.length - 1; i += 1) {
+    sumExceptLast += rounded[i] ?? 0;
+  }
+  const lastIndex = rounded.length - 1;
+  rounded[lastIndex] = roundProbability(Math.max(0, 1 - sumExceptLast));
+  return rounded;
+}
+
+function createInitialProbabilities(
+  trigger: TriggerType,
+  initialGreenProbability: number,
+): number[] {
+  const specs = TRIGGER_BEHAVIORS[trigger];
+  const goodCount = specs.filter((s) => s.color === 'green').length;
+  const badCount = specs.length - goodCount;
+  const perGood = initialGreenProbability / goodCount;
+  const perBad = (1 - initialGreenProbability) / badCount;
+  return normalizeProbabilities(
+    specs.map((s) => (s.color === 'green' ? perGood : perBad)),
+  );
+}
+
 /**
- * Reinforcement-learning "brain" for the bouncing cube.
+ * Per-trigger reinforcement-learning "brain" for the bouncing pup cube.
  *
- * Models simple dog-training reinforcement:
- * - Starts neutral (50% green / 50% red).
- * - Reinforcing green shifts future color selection toward green by +6% (up to 90%).
- * - Reinforcing red pulls future color selection back toward 50/50 by -18%, and
- *   missing a green beat nudges it back by -4%, never letting red exceed 50%
- *   (green stays within [50%, 90%], red within [10%, 50%]).
+ * Models dog-training reinforcement independently for each trigger (Tree, Other Dog, Person, Squirrel):
+ * - Each trigger starts neutral (50% good / 50% bad), distributed evenly across its
+ *   good and bad behaviors.
+ * - Reinforcing a good behavior under a trigger shifts that behavior's probability up
+ *   by +6% (capping total good probability for that trigger at 90%).
+ * - Reinforcing a bad behavior pulls that trigger's good probability down by -18%
+ *   (toward that bad behavior), and missing a good beat nudges it down by -4%,
+ *   never letting bad exceed 50% (total good stays within [50%, 90%]).
  */
 export class CubeBrain {
   readonly initialGreenProbability: number;
@@ -52,7 +119,10 @@ export class CubeBrain {
   readonly greenMissStep: number;
   private readonly random: () => number;
 
-  private greenProbability: number;
+  private readonly probabilities: Record<TriggerType, number[]>;
+  private progressiveTriggersEnabled: boolean;
+  private triggerUnlockThreshold: number;
+  private unlockedTriggers: Set<TriggerType>;
 
   constructor(options: CubeBrainOptions = {}) {
     this.initialGreenProbability =
@@ -62,59 +132,339 @@ export class CubeBrain {
     this.redReinforcementStep =
       options.redReinforcementStep ?? DEFAULT_RED_REINFORCEMENT_STEP;
     this.greenMissStep = options.greenMissStep ?? DEFAULT_GREEN_MISS_STEP;
+    this.progressiveTriggersEnabled =
+      options.progressiveTriggersEnabled ??
+      DEFAULT_PROGRESSIVE_TRIGGERS_ENABLED;
+    this.triggerUnlockThreshold =
+      options.triggerUnlockThreshold ?? DEFAULT_TRIGGER_UNLOCK_THRESHOLD;
     this.random = options.random ?? Math.random;
-    this.greenProbability = this.initialGreenProbability;
+    this.probabilities = {
+      tree: createInitialProbabilities('tree', this.initialGreenProbability),
+      other_dog: createInitialProbabilities(
+        'other_dog',
+        this.initialGreenProbability,
+      ),
+      person: createInitialProbabilities(
+        'person',
+        this.initialGreenProbability,
+      ),
+      squirrel: createInitialProbabilities(
+        'squirrel',
+        this.initialGreenProbability,
+      ),
+    };
+    this.unlockedTriggers = this.computeUnlockedFromMastery();
+  }
+
+  isTriggerUnlocked(trigger: TriggerType): boolean {
+    return (
+      !this.progressiveTriggersEnabled || this.unlockedTriggers.has(trigger)
+    );
+  }
+
+  getUnlockedTriggers(): TriggerType[] {
+    if (!this.progressiveTriggersEnabled) {
+      return [...TRIGGER_UNLOCK_ORDER];
+    }
+    return TRIGGER_UNLOCK_ORDER.filter((trigger) =>
+      this.unlockedTriggers.has(trigger),
+    );
+  }
+
+  setProgressiveTriggers(enabled: boolean): TriggerType[] {
+    if (this.progressiveTriggersEnabled === enabled) {
+      return [];
+    }
+    this.progressiveTriggersEnabled = enabled;
+    if (enabled) {
+      this.unlockedTriggers = this.computeUnlockedFromMastery();
+    }
+    return [];
+  }
+
+  setTriggerUnlockThreshold(threshold: number): TriggerType[] {
+    this.triggerUnlockThreshold = roundProbability(threshold);
+    return this.evaluateUnlocks();
+  }
+
+  getTriggerState(trigger: TriggerType): TriggerBrainState {
+    const specs = TRIGGER_BEHAVIORS[trigger];
+    const probs = this.probabilities[trigger];
+    let greenSum = 0;
+    const behaviors: BehaviorProbabilityState[] = specs.map((spec, index) => {
+      const probability = probs[index] ?? 0;
+      if (spec.color === 'green') {
+        greenSum += probability;
+      }
+      return {
+        behavior: spec.behavior,
+        color: spec.color,
+        probability,
+      };
+    });
+    const greenProbability = roundProbability(greenSum);
+    return {
+      trigger,
+      unlocked: this.isTriggerUnlocked(trigger),
+      greenProbability,
+      redProbability: roundProbability(1 - greenProbability),
+      behaviors,
+    };
   }
 
   getState(): CubeBrainState {
+    const tree = this.getTriggerState('tree');
+    const otherDog = this.getTriggerState('other_dog');
+    const person = this.getTriggerState('person');
+    const squirrel = this.getTriggerState('squirrel');
+    const avgGreen = roundProbability(
+      (tree.greenProbability +
+        otherDog.greenProbability +
+        person.greenProbability +
+        squirrel.greenProbability) /
+        TRIGGERS.length,
+    );
     return {
-      greenProbability: this.greenProbability,
-      redProbability: roundProbability(1 - this.greenProbability),
+      greenProbability: avgGreen,
+      redProbability: roundProbability(1 - avgGreen),
+      progressiveTriggersEnabled: this.progressiveTriggersEnabled,
+      triggerUnlockThreshold: this.triggerUnlockThreshold,
+      unlockedTriggers: this.getUnlockedTriggers(),
+      triggers: {
+        tree,
+        other_dog: otherDog,
+        person,
+        squirrel,
+      },
     };
   }
 
   /**
-   * Samples the next cycle's color according to the current learned green probability.
+   * Uniformly samples the active trigger for the next beat cycle
+   * from the currently unlocked triggers.
    */
-  chooseColor(): ActiveBoxColor {
-    return this.random() < this.greenProbability ? 'green' : 'red';
+  chooseTrigger(): TriggerType {
+    const pool = this.progressiveTriggersEnabled
+      ? this.getUnlockedTriggers()
+      : TRIGGERS;
+    const index = Math.min(
+      pool.length - 1,
+      Math.max(0, Math.floor(this.random() * pool.length)),
+    );
+    return pool[index] ?? 'tree';
   }
 
   /**
-   * Reinforces the given color after an on-beat player hit (+6% green on green hit,
-   * -18% green on red hit by default), shifting the learned probability within
-   * [MIN_GREEN_PROBABILITY, MAX_GREEN_PROBABILITY].
+   * Samples a behavior reaction for the given trigger according to its
+   * current learned probability distribution.
    */
-  reinforce(color: ActiveBoxColor): void {
-    const delta =
-      color === 'green'
-        ? this.greenReinforcementStep
-        : -this.redReinforcementStep;
-    this.shiftGreen(delta);
+  chooseBehavior(trigger: TriggerType): PupReaction {
+    const specs = TRIGGER_BEHAVIORS[trigger];
+    const probs = this.probabilities[trigger];
+    const roll = this.random();
+    let cumulative = 0;
+    for (let i = 0; i < specs.length; i += 1) {
+      cumulative += probs[i] ?? 0;
+      const spec = specs[i];
+      if (spec && roll < cumulative) {
+        return {
+          trigger,
+          behavior: spec.behavior,
+          color: spec.color,
+        };
+      }
+    }
+    const fallback = specs[specs.length - 1];
+    if (!fallback) {
+      throw new Error(`No behaviors defined for trigger "${trigger}"`);
+    }
+    return {
+      trigger,
+      behavior: fallback.behavior,
+      color: fallback.color,
+    };
   }
 
   /**
-   * Applies a smaller downward nudge to green probability when a green landing
-   * beat is missed, clamped within [MIN_GREEN_PROBABILITY, MAX_GREEN_PROBABILITY].
+   * Reinforces the given behavior under the given trigger after an on-beat press.
+   * Good behaviors increase that behavior's probability (up to MAX_GREEN_PROBABILITY
+   * total good for that trigger); bad behaviors pull good probability back toward
+   * MIN_GREEN_PROBABILITY and add that mass to the reinforced bad behavior.
+   * Returns any newly unlocked triggers (in unlock order) when progressive mode is enabled.
    */
-  penalizeMissedGreen(): void {
-    this.shiftGreen(-this.greenMissStep);
+  reinforce(trigger: TriggerType, behavior: BehaviorType): TriggerType[] {
+    const specs = TRIGGER_BEHAVIORS[trigger];
+    const targetIndex = specs.findIndex((s) => s.behavior === behavior);
+    if (targetIndex < 0) {
+      throw new Error(
+        `Behavior "${behavior}" is not valid for trigger "${trigger}"`,
+      );
+    }
+
+    const probs = [...this.probabilities[trigger]];
+    const targetSpec = specs[targetIndex];
+    if (!targetSpec) {
+      return [];
+    }
+
+    const currentGreen = this.sumColorProbability(trigger, probs, 'green');
+    const currentBad = 1 - currentGreen;
+
+    if (targetSpec.color === 'green') {
+      const actualDelta = Math.min(
+        this.greenReinforcementStep,
+        MAX_GREEN_PROBABILITY - currentGreen,
+      );
+      if (actualDelta <= 0 || currentBad <= 0) {
+        return this.evaluateUnlocks();
+      }
+      probs[targetIndex] = (probs[targetIndex] ?? 0) + actualDelta;
+      for (let i = 0; i < specs.length; i += 1) {
+        if (specs[i]?.color === 'red') {
+          const share = (probs[i] ?? 0) / currentBad;
+          probs[i] = (probs[i] ?? 0) - actualDelta * share;
+        }
+      }
+    } else {
+      const actualDelta = Math.min(
+        this.redReinforcementStep,
+        currentGreen - MIN_GREEN_PROBABILITY,
+      );
+      if (actualDelta <= 0 || currentGreen <= 0) {
+        return [];
+      }
+      probs[targetIndex] = (probs[targetIndex] ?? 0) + actualDelta;
+      for (let i = 0; i < specs.length; i += 1) {
+        if (specs[i]?.color === 'green') {
+          const share = (probs[i] ?? 0) / currentGreen;
+          probs[i] = (probs[i] ?? 0) - actualDelta * share;
+        }
+      }
+    }
+
+    this.probabilities[trigger] = normalizeProbabilities(probs);
+    return this.evaluateUnlocks();
   }
 
   /**
-   * Resets learned probabilities back to the initial state.
+   * Applies a smaller downward nudge to good probability for the given trigger
+   * when a good landing beat is missed, clamped at MIN_GREEN_PROBABILITY.
+   */
+  penalizeMissedGreen(trigger: TriggerType, behavior: BehaviorType): void {
+    const specs = TRIGGER_BEHAVIORS[trigger];
+    const targetIndex = specs.findIndex((s) => s.behavior === behavior);
+    if (targetIndex < 0) {
+      throw new Error(
+        `Behavior "${behavior}" is not valid for trigger "${trigger}"`,
+      );
+    }
+
+    const probs = [...this.probabilities[trigger]];
+    const currentGreen = this.sumColorProbability(trigger, probs, 'green');
+    const currentBad = 1 - currentGreen;
+    const actualDelta = Math.min(
+      this.greenMissStep,
+      currentGreen - MIN_GREEN_PROBABILITY,
+    );
+    if (actualDelta <= 0 || currentBad <= 0) {
+      return;
+    }
+
+    const targetProb = probs[targetIndex] ?? 0;
+    const fromTarget = Math.min(actualDelta, targetProb);
+    probs[targetIndex] = targetProb - fromTarget;
+
+    const remaining = actualDelta - fromTarget;
+    if (remaining > 0) {
+      const otherGoodTotal = currentGreen - targetProb;
+      for (let i = 0; i < specs.length; i += 1) {
+        if (i !== targetIndex && specs[i]?.color === 'green') {
+          const share =
+            otherGoodTotal > 0 ? (probs[i] ?? 0) / otherGoodTotal : 0;
+          probs[i] = (probs[i] ?? 0) - remaining * share;
+        }
+      }
+    }
+
+    for (let i = 0; i < specs.length; i += 1) {
+      if (specs[i]?.color === 'red') {
+        const share = (probs[i] ?? 0) / currentBad;
+        probs[i] = (probs[i] ?? 0) + actualDelta * share;
+      }
+    }
+
+    this.probabilities[trigger] = normalizeProbabilities(probs);
+  }
+
+  /**
+   * Resets learned probabilities for all triggers back to the initial state
+   * and resets progressive trigger unlocks back to Tree (plus any immediately
+   * mastered triggers if initialGreenProbability >= triggerUnlockThreshold).
    */
   reset(): void {
-    this.greenProbability = this.initialGreenProbability;
+    for (const trigger of TRIGGERS) {
+      this.probabilities[trigger] = createInitialProbabilities(
+        trigger,
+        this.initialGreenProbability,
+      );
+    }
+    this.unlockedTriggers = this.computeUnlockedFromMastery();
   }
 
-  private shiftGreen(delta: number): void {
-    this.greenProbability = roundProbability(
-      clamp(
-        this.greenProbability + delta,
-        MIN_GREEN_PROBABILITY,
-        MAX_GREEN_PROBABILITY,
-      ),
-    );
+  private computeUnlockedFromMastery(): Set<TriggerType> {
+    const unlocked = new Set<TriggerType>(['tree']);
+    for (let i = 0; i < TRIGGER_UNLOCK_ORDER.length - 1; i += 1) {
+      const prev = TRIGGER_UNLOCK_ORDER[i];
+      const next = TRIGGER_UNLOCK_ORDER[i + 1];
+      if (!prev || !next || !unlocked.has(prev)) {
+        break;
+      }
+      const prevGreen = roundProbability(
+        this.sumColorProbability(prev, this.probabilities[prev], 'green'),
+      );
+      if (prevGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
+        unlocked.add(next);
+      }
+    }
+    return unlocked;
+  }
+
+  private evaluateUnlocks(): TriggerType[] {
+    if (!this.progressiveTriggersEnabled) {
+      return [];
+    }
+    const newlyUnlocked: TriggerType[] = [];
+    for (let i = 0; i < TRIGGER_UNLOCK_ORDER.length - 1; i += 1) {
+      const prev = TRIGGER_UNLOCK_ORDER[i];
+      const next = TRIGGER_UNLOCK_ORDER[i + 1];
+      if (!prev || !next) {
+        continue;
+      }
+      if (this.unlockedTriggers.has(prev) && !this.unlockedTriggers.has(next)) {
+        const prevGreen = roundProbability(
+          this.sumColorProbability(prev, this.probabilities[prev], 'green'),
+        );
+        if (prevGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
+          this.unlockedTriggers.add(next);
+          newlyUnlocked.push(next);
+        }
+      }
+    }
+    return newlyUnlocked;
+  }
+
+  private sumColorProbability(
+    trigger: TriggerType,
+    probs: readonly number[],
+    color: ActiveBoxColor,
+  ): number {
+    const specs = TRIGGER_BEHAVIORS[trigger];
+    let sum = 0;
+    for (let i = 0; i < specs.length; i += 1) {
+      if (specs[i]?.color === color) {
+        sum += probs[i] ?? 0;
+      }
+    }
+    return sum;
   }
 }

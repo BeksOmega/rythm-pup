@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { MAX_BPM, MIN_BPM } from '../rhythm/beatClock';
 import { RhythmGameEngine } from '../rhythm/gameEngine';
 import { StreakTracker } from '../rhythm/streakTracker';
-import { DEFAULT_GAME_TUNING, sanitizeGameTuning } from '../rhythm/tuning';
+import {
+  DEFAULT_GAME_TUNING,
+  MAX_TRIGGER_UNLOCK_THRESHOLD_PCT,
+  MIN_TRIGGER_UNLOCK_THRESHOLD_PCT,
+  sanitizeGameTuning,
+} from '../rhythm/tuning';
 import { createSequenceRandom } from './helpers';
 
 describe('sanitizeGameTuning', () => {
@@ -21,6 +26,7 @@ describe('sanitizeGameTuning', () => {
       startingStreak: 5, // <= deathThreshold -> raised to deathThreshold + 1 (maxStreak)
       greenHitGain: -10,
       redHitPenalty: 999,
+      triggerUnlockThresholdPct: 99,
     });
 
     expect(sanitized.startingBpm).toBe(170);
@@ -32,10 +38,20 @@ describe('sanitizeGameTuning', () => {
     expect(sanitized.startingStreak).toBe(20);
     expect(sanitized.greenHitGain).toBe(0);
     expect(sanitized.redHitPenalty).toBe(50);
+    expect(sanitized.triggerUnlockThresholdPct).toBe(
+      MAX_TRIGGER_UNLOCK_THRESHOLD_PCT,
+    );
 
-    const lowBpm = sanitizeGameTuning({ startingBpm: 10, maxBpm: 999 });
+    const lowBpm = sanitizeGameTuning({
+      startingBpm: 10,
+      maxBpm: 999,
+      triggerUnlockThresholdPct: 20,
+    });
     expect(lowBpm.startingBpm).toBe(MIN_BPM);
     expect(lowBpm.maxBpm).toBe(MAX_BPM);
+    expect(lowBpm.triggerUnlockThresholdPct).toBe(
+      MIN_TRIGGER_UNLOCK_THRESHOLD_PCT,
+    );
   });
 
   it('re-clamps inherited startingStreak and deathThreshold when only maxStreak is lowered', () => {
@@ -284,10 +300,11 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
 describe('RhythmGameEngine streak, death, and restart', () => {
   it('rewards green hits and avoided red beats at most once per red cycle', () => {
     const engine = new RhythmGameEngine({
-      random: createSequenceRandom([0.1, 0.9]), // cycle 0 green, cycle 1 red
+      random: createSequenceRandom([0.0, 0.1, 0.3, 0.9]), // cycle 0 tree/sniff (green), cycle 1 other_dog/bark (red)
       tuning: {
         startingBpm: 120,
         autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: false,
         startingStreak: 50,
         maxStreak: 100,
         greenHitGain: 7,
@@ -312,6 +329,8 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     // Past +120ms window at t = 1.65s -> avoided red awarded once
     const avoided = engine.update(1.65);
     expect(avoided.avoidedRedBeat).toBe(3);
+    expect(avoided.avoidedTrigger).toBe('other_dog');
+    expect(avoided.avoidedBehavior).toBe('bark');
     expect(avoided.avoidedRedDelta).toBe(4);
     expect(avoided.streak.value).toBe(61);
 
