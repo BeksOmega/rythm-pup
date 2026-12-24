@@ -544,16 +544,6 @@ async function bootstrap(): Promise<void> {
       }
       return updated;
     },
-    onReset: () => {
-      const updated = engine.resetTuning(audio.getCurrentTime());
-      updateBpmReadout(engine.getBpm());
-      updateRampTag(updated);
-      updateStreakUi(engine.getStreakState());
-      if (telemetryPanel.isOpen()) {
-        telemetryPanel.render();
-      }
-      return updated;
-    },
     onOpen: () => {
       if (
         window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&

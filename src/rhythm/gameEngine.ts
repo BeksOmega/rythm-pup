@@ -20,14 +20,7 @@ import {
   sanitizeGameTuning,
 } from './tuning';
 
-export type {
-  ActiveBoxColor,
-  CompletedRunRecord,
-  GameTuningConfig,
-  StreakState,
-  TelemetryExportPayload,
-  TelemetrySnapshot,
-};
+export type { ActiveBoxColor, GameTuningConfig, StreakState };
 
 export const HIT_WINDOW_MS = 120;
 
@@ -312,10 +305,6 @@ export class RhythmGameEngine {
     }
 
     return this.getTuning();
-  }
-
-  resetTuning(atTimeSec?: number): GameTuningConfig {
-    return this.updateTuning(DEFAULT_GAME_TUNING, atTimeSec);
   }
 
   start(startTimeSec: number): void {

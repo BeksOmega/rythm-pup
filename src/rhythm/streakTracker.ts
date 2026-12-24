@@ -48,12 +48,10 @@ export class StreakTracker {
   private value: number;
   private combo = 0;
   private bestCombo = 0;
-  private isDead = false;
 
   constructor(config?: Partial<StreakConfig>) {
     this.config = extractStreakConfig(config);
     this.value = this.config.startingStreak;
-    this.isDead = this.value <= this.config.deathThreshold;
   }
 
   getState(): StreakState {
@@ -72,7 +70,7 @@ export class StreakTracker {
       normalized,
       combo: this.combo,
       bestCombo: this.bestCombo,
-      isDead: this.isDead,
+      isDead: this.value <= this.config.deathThreshold,
     };
   }
 
@@ -83,7 +81,6 @@ export class StreakTracker {
     this.value = this.config.startingStreak;
     this.combo = 0;
     this.bestCombo = 0;
-    this.isDead = this.value <= this.config.deathThreshold;
   }
 
   updateConfig(partial: Partial<StreakConfig>): StreakState {
@@ -92,7 +89,6 @@ export class StreakTracker {
       this.config.maxStreak,
       Math.max(this.config.deathThreshold, this.value),
     );
-    this.isDead = this.value <= this.config.deathThreshold;
     return this.getState();
   }
 
@@ -130,9 +126,6 @@ export class StreakTracker {
       Math.max(this.config.deathThreshold, previous + rawDelta),
     );
     this.value = clamped;
-    if (this.value <= this.config.deathThreshold) {
-      this.isDead = true;
-    }
     return {
       delta: this.value - previous,
       state: this.getState(),

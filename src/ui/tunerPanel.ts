@@ -1,10 +1,13 @@
-import type { BpmRampIntervalUnit, GameTuningConfig } from '../rhythm/tuning';
+import {
+  type BpmRampIntervalUnit,
+  DEFAULT_GAME_TUNING,
+  type GameTuningConfig,
+} from '../rhythm/tuning';
 import { getRequiredElement } from './dom';
 
 export interface TunerPanelCallbacks {
   getTuning: () => GameTuningConfig;
   onUpdate: (partial: Partial<GameTuningConfig>) => GameTuningConfig;
-  onReset: () => GameTuningConfig;
   onOpen?: () => void;
 }
 
@@ -15,19 +18,10 @@ export interface TunerPanelController {
   syncFromTuning: (tuning: GameTuningConfig) => void;
 }
 
-type NumericTuningKey =
-  | 'startingBpm'
-  | 'bpmIncreaseAmount'
-  | 'bpmIncreaseInterval'
-  | 'maxBpm'
-  | 'startingStreak'
-  | 'maxStreak'
-  | 'deathThreshold'
-  | 'greenHitGain'
-  | 'redAvoidGain'
-  | 'missedGreenPenalty'
-  | 'redHitPenalty'
-  | 'offBeatPenalty';
+type NumericTuningKey = Exclude<
+  keyof GameTuningConfig,
+  'autoSpeedUpEnabled' | 'bpmIncreaseUnit'
+>;
 
 interface NumericBinding {
   key: NumericTuningKey;
@@ -211,7 +205,7 @@ export function initTunerPanel(
 
   resetBtn.addEventListener('click', () => {
     resetBtn.blur();
-    const updated = callbacks.onReset();
+    const updated = callbacks.onUpdate(DEFAULT_GAME_TUNING);
     syncFromTuning(updated);
   });
 
