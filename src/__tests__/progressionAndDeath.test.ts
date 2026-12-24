@@ -3,15 +3,7 @@ import { MAX_BPM, MIN_BPM } from '../rhythm/beatClock';
 import { RhythmGameEngine } from '../rhythm/gameEngine';
 import { StreakTracker } from '../rhythm/streakTracker';
 import { DEFAULT_GAME_TUNING, sanitizeGameTuning } from '../rhythm/tuning';
-
-function createSequenceRandom(values: number[]): () => number {
-  let index = 0;
-  return () => {
-    const value = values[index % values.length] ?? 0;
-    index += 1;
-    return value;
-  };
-}
+import { createSequenceRandom } from './helpers';
 
 describe('sanitizeGameTuning', () => {
   it('returns default tuning when called with no overrides', () => {

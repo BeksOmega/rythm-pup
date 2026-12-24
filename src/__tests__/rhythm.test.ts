@@ -12,15 +12,7 @@ import {
   HIT_WINDOW_MS,
   RhythmGameEngine,
 } from '../rhythm/gameEngine';
-
-function createSequenceRandom(values: number[]): () => number {
-  let index = 0;
-  return () => {
-    const value = values[index % values.length] ?? 0;
-    index += 1;
-    return value;
-  };
-}
+import { createSequenceRandom } from './helpers';
 
 describe('BeatClock', () => {
   it('computes beat index and phase accurately at 120 BPM', () => {

@@ -7,15 +7,7 @@ import {
   RunHistoryStore,
   type StorageLike,
 } from '../rhythm/telemetry';
-
-function createSequenceRandom(values: number[]): () => number {
-  let index = 0;
-  return () => {
-    const value = values[index % values.length] ?? 0;
-    index += 1;
-    return value;
-  };
-}
+import { createSequenceRandom } from './helpers';
 
 function createMemoryStorage(): StorageLike {
   const map = new Map<string, string>();

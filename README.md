@@ -36,6 +36,7 @@ npm run dev
 src/
 ├── __tests__/
 │   ├── cubeBrain.test.ts            # Unit tests for CubeBrain reinforcement learning
+│   ├── helpers.ts                   # Shared test helpers (deterministic random sequence generator)
 │   ├── progressionAndDeath.test.ts  # Unit tests for BPM ramp-up, streak/death, and tuning
 │   ├── rhythm.test.ts               # Unit tests for BeatClock and RhythmGameEngine
 │   ├── smoke.test.ts                # Minimal Vitest smoke test
