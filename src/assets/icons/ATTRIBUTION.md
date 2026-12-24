@@ -13,6 +13,6 @@ License: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 - `wag.svg`: Adapted from OpenMoji `1F415` (dog) — added tail-wagging motion arcs in OpenMoji's stroke style (CC BY-SA 4.0)
 - `sniff.svg`: OpenMoji `1F443-1F3FC` (nose: medium-light skin tone)
-- `bark.svg`: OpenMoji `1F50A` (speaker high volume)
-- `pee.svg`: Adapted from OpenMoji `1F4A6` (sweat droplets) — recolored using OpenMoji's yellow palette (`#FCEA2B` / `#F1B31C`) to distinguish from `zoomies.svg` (CC BY-SA 4.0)
-- `zoomies.svg`: OpenMoji `1F4A8` (dashing away)
+- `bark.svg`: Adapted in OpenMoji's palette and stroke style (inspired by OpenMoji `1F436` dog face / `1F415` dog and `1F50A` speaker soundwave arcs) — side-profile barking dog head with open mouth and high-contrast yellow/black soundwave arcs (CC BY-SA 4.0)
+- `pee.svg`: Adapted from OpenMoji `1F4A6` (sweat droplets) — recolored using OpenMoji's yellow palette (`#FCEA2B` / `#F1B31C`) to distinguish from other water/wind icons (CC BY-SA 4.0)
+- `zoomies.svg`: OpenMoji `1F32A` (tornado)

@@ -1,14 +1,33 @@
 <svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <path fill="#61B2E4" d="M55.0226,24.3487c-0.3898,0.0001-0.7744,0.0223-1.1547,0.0586c-1.0062-3.2881-4.0639-5.6796-7.6814-5.6788 c-1.3943,0.0003-2.705,0.3568-3.8475,0.982c-1.6049-4.7693-6.1041-8.2084-11.4143-8.2072 c-6.6537,0.0015-12.0464,5.3965-12.0449,12.0502c0.0001,0.5504,0.05,1.088,0.1216,1.6188L4,31.4967v11l14.8887,5.8841 c-0.0001,0.0239-0.0035,0.047-0.0035,0.071c0.0015,6.6537,5.3965,12.0464,12.0502,12.0449 c4.8176-0.001,8.962-2.8365,10.8885-6.9231c1.2585,0.8182,2.7574,1.2979,4.3704,1.2975c3.9024-0.0009,7.1514-2.7856,7.8764-6.4755 c0.3167,0.0249,0.634,0.0482,0.9571,0.0482c6.6537-0.0015,12.0464-5.3965,12.0449-12.0502S61.6763,24.3473,55.0226,24.3487z"/>
-    <path fill="#92D3F5" d="M55.4863,24.3487c-0.3898,0.0001-0.7744,0.0223-1.1547,0.0586c-1.0062-3.2881-4.0639-5.6796-7.6814-5.6788 c-1.3943,0.0003-2.705,0.3568-3.8475,0.982c-1.6049-4.7693-6.1041-8.2084-11.4143-8.2072 c-6.6537,0.0015-12.0464,5.3965-12.0449,12.0502c0.0001,0.5504,0.05,1.088,0.1216,1.6188l-3.9779,1.6927 c2.7356,1.4296,4.8538,3.8796,5.8519,6.8455c1.1426-0.6252,2.4532-0.9817,3.8475-0.982c3.6175-0.0008,6.6752,2.3907,7.6814,5.6788 c0.3804-0.0363,0.7649-0.0585,1.1547-0.0586c6.6537-0.0014,12.0487,5.3913,12.0502,12.045 c0.0004,1.5325-0.2968,2.9927-0.8183,4.3412c0.457,0.0814,0.9229,0.1364,1.4035,0.1363c3.9024-0.0009,7.1514-2.7856,7.8764-6.4755 c0.3167,0.0249,0.634,0.0482,0.9571,0.0482c6.6537-0.0015,12.0464-5.3965,12.0449-12.0502S62.14,24.3473,55.4863,24.3487z"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="4" d="M36,15.5432c-17.6731,0-32-1.5881-32-3.5471"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="4" d="M4,12.0067c0-1.959,14.3269-3.5471,32-3.5471s32,1.5881,32,3.5471v-0.0106"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M66,17.0232c0,1.8366-13.4315,3.3254-30,3.3254S6,18.8598,6,17.0232"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M64,22.3986c0,1.7141-12.536,3.1037-28,3.1037S8,24.1127,8,22.3986"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M62,27.5023c0,1.5917-11.6406,2.882-26,2.882s-26-1.2903-26-2.882"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M58,33.3643c0,1.3468-9.8497,2.4386-22,2.4386s-22-1.0918-22-2.4386"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M54,38.803c0,1.1019-8.0589,1.9952-18,1.9952s-18-0.8933-18-1.9952"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M50,43.7982c0,0.8571-6.268,1.5519-14,1.5519s-14-0.6948-14-1.5519"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M46,48.8601c0,0.6122-4.4772,1.1085-10,1.1085s-10-0.4963-10-1.1085"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M44,53.4685c0,0.4897-3.5817,0.8868-8,0.8868s-8-0.397-8-0.8868"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M40,58.3553c0,0.2449-1.7909,0.4434-4,0.4434s-4-0.1985-4-0.4434"/>
+    <path fill="none" stroke="#d0cfce" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M38,62.7987c0,0.1224-0.8954,0.2217-2,0.2217s-2-0.0993-2-0.2217"/>
   </g>
   <g id="hair"/>
   <g id="skin"/>
   <g id="skin-shadow"/>
   <g id="line">
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M5,42.2734l14.3524,6.1074c-0.0001,0.0239-0.0035,0.047-0.0035,0.071c0.0014,6.6537,5.3965,12.0464,12.0501,12.0449 c4.8176-0.001,8.962-2.8365,10.8885-6.9231c1.2585,0.8182,2.7574,1.2979,4.3704,1.2975c3.9024-0.0009,7.1514-2.7856,7.8764-6.4755 c0.3167,0.0249,0.634,0.0482,0.9571,0.0482c6.6537-0.0015,12.0464-5.3965,12.0449-12.0502s-5.3963-12.0463-12.05-12.0449 c-0.3898,0.0001-0.7744,0.0223-1.1547,0.0586c-1.0062-3.2881-4.0639-5.6796-7.6814-5.6788 c-1.3943,0.0003-2.705,0.3568-3.8475,0.982c-1.6049-4.7693-6.1041-8.2084-11.4143-8.2072 c-6.6537,0.0015-12.0464,5.3965-12.0449,12.0502c0.0001,0.5504,0.05,1.088,0.1216,1.6188L5,31.3276"/>
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M5,25.4967l9-4c0,0-1-5,4-8"/>
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M5,47.4967l9,4c0,0-1,5,4,8"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M36,15.5432c-17.6731,0-32-1.5881-32-3.5471"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M4,12.0067c0-1.959,14.3269-3.5471,32-3.5471s32,1.5881,32,3.5471v-0.0106"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M66,18.0632c0,1.8366-13.4315,3.3254-30,3.3254S6,19.8998,6,18.0632"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M64,23.3886c0,1.7141-12.536,3.1037-28,3.1037S8,25.1027,8,23.3886"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M62,28.4923c0,1.5917-11.6406,2.882-26,2.882s-26-1.2903-26-2.882"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M58,34.3743c0,1.3468-9.8497,2.4386-22,2.4386s-22-1.0918-22-2.4386"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M54,39.813c0,1.1019-8.0589,1.9952-18,1.9952s-18-0.8933-18-1.9952"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M50,44.8082c0,0.8571-6.268,1.5519-14,1.5519s-14-0.6948-14-1.5519"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M46,49.8601c0,0.6122-4.4772,1.1085-10,1.1085s-10-0.4963-10-1.1085"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M44,54.4685c0,0.4897-3.5817,0.8868-8,0.8868s-8-0.397-8-0.8868"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M40,59.3553c0,0.2449-1.7909,0.4434-4,0.4434s-4-0.1985-4-0.4434"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="2" d="M38,63.7987c0,0.1224-0.8954,0.2217-2,0.2217s-2-0.0993-2-0.2217"/>
   </g>
 </svg>

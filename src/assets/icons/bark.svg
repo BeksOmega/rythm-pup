@@ -1,16 +1,35 @@
 <svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
   <g id="color">
-    <path fill="#9b9b9a" stroke="none" d="M12.0791,44.4113v-16.694c0-1.1046,0.8955-2,2-2h11.712v20.692h-11.712 C12.9754,46.4093,12.0803,45.5151,12.0791,44.4113z"/>
-    <path fill="#d0cfce" stroke="none" d="M42.2681,58.4333l-14.5-11.579c0.036-0.0961,0.0566-0.1974,0.061-0.3v-21.25 c-0.0054-0.0394-0.0135-0.0785-0.024-0.117l14.459-11.74L42.2681,58.4333z"/>
+    <!-- Dog head & neck in side profile (OpenMoji dog palette) -->
+    <path fill="#f4aa41" d="M8,61 C9,50 11,42 12,35 C12.5,24 18,16 27,16 C33,16 37,19 39.5,23.5 L48.5,23.5 C51.5,23.5 53,26 52,29 L49,33 L39.5,35.5 L48,43.5 C49.5,45.5 48.5,48.5 46,49 L35.5,48.5 C34,53 33,57 32,61 Z"/>
+    <!-- Open barking mouth interior -->
+    <path fill="#7a1c1c" d="M35.5,36 L49,33 C49.6,36.5 49.1,40.5 47.5,43.5 Z"/>
+    <!-- Tongue inside open mouth -->
+    <path fill="#ea5a47" d="M40.5,39.2 C42.8,37.8 45.8,38.8 47.6,42.6 L47.5,43.5 Z"/>
+    <!-- Floppy ear -->
+    <path fill="#e27022" d="M23,21 C18,21.5 14,26.5 13.5,33.5 C13,38.5 15.5,43 19.5,43 C23,43 25.5,39 26,33.5 C26.5,27.5 26,21.5 23,21 Z"/>
+    <!-- Dog nose -->
+    <ellipse cx="50.2" cy="25.5" rx="3.1" ry="2.4" fill="#3f3f3f"/>
+    <!-- Collar accent -->
+    <path fill="#d22f27" d="M9.5,55.5 C17,57.5 25.5,57.5 32.8,55.5 L32,61 C24.5,62.5 16,62.5 8.5,61 Z"/>
   </g>
-  <g id="hair"/>
-  <g id="skin"/>
-  <g id="skin-shadow"/>
   <g id="line">
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M43.2188,11.3752 l-16.435,13.346h-12.712c-1.6548,0.005-2.995,1.3452-3,3v16.692c0.005,1.6548,1.3452,2.995,3,3h12.712l16.436,13.128 L43.2188,11.3752z"/>
-    <line x1="26.7838" x2="26.7838" y1="25.3332" y2="46.5832" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M54.6738,24.6122 c5.0427,6.7235,5.0427,15.9684,0,22.692"/>
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M50.3689,28.7825 c3.1892,4.2523,3.1892,10.0991,0,14.3514"/>
-    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-miterlimit="10" stroke-width="2" d="M58.8689,19.7825 c7.1892,9.5856,7.1892,22.7658,0,32.3514"/>
+    <!-- Barking soundwave arcs (high-contrast bright yellow with dark outline for dark slate legibility) -->
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-width="5" d="M54.5,29.5 C57.2,32.8 57.2,38.2 54.5,41.5"/>
+    <path fill="none" stroke="#fcea2b" stroke-linecap="round" stroke-width="2.6" d="M54.5,29.5 C57.2,32.8 57.2,38.2 54.5,41.5"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-width="5.2" d="M59.2,24.5 C63.4,30 63.4,41 59.2,46.5"/>
+    <path fill="none" stroke="#fcea2b" stroke-linecap="round" stroke-width="2.8" d="M59.2,24.5 C63.4,30 63.4,41 59.2,46.5"/>
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-width="5.2" d="M64,19.5 C69.5,27 69.5,44 64,51.5"/>
+    <path fill="none" stroke="#fcea2b" stroke-linecap="round" stroke-width="2.8" d="M64,19.5 C69.5,27 69.5,44 64,51.5"/>
+    <!-- Head, snout, open barking jaw & neck outline -->
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8.5,60.5 C9.5,50 11,42 12,35 C12.5,24 18,16 27,16 C33,16 37,19 39.5,23.5 L48.5,23.5 C51.5,23.5 53,26 52,29 L49,33 L35.5,36 L47.5,43.5 C49.2,45.2 48.2,48.5 45.8,48.8 L35.5,48.2 C34,52.5 33,56.8 32,60.5"/>
+    <!-- Floppy ear outline -->
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M23,21 C18,21.5 14,26.5 13.5,33.5 C13,38.5 15.5,43 19.5,43 C23,43 25.5,39 26,33.5 C26.5,27.5 26,21.5 23,21 Z"/>
+    <!-- Collar line -->
+    <path fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.8,55.5 C17,57.5 25.5,57.5 32.6,55.5"/>
+    <!-- Eye -->
+    <circle cx="33.5" cy="25.5" r="2.4" fill="#000000"/>
+    <!-- Nose outline -->
+    <ellipse cx="50.2" cy="25.5" rx="3.1" ry="2.4" fill="#000000"/>
   </g>
 </svg>
