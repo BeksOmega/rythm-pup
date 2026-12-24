@@ -433,11 +433,6 @@ body {
   font-weight: 700;
 }
 
-.text-red {
-  color: var(--red);
-  font-weight: 700;
-}
-
 /* Collapsible Side Telemetry Drawer */
 .telemetry-panel {
   position: fixed;

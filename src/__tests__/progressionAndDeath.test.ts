@@ -65,6 +65,29 @@ describe('sanitizeGameTuning', () => {
     expect(updated.startingStreak).toBe(20);
     expect(engine.getStreakState().value).toBe(20);
   });
+
+  it('preserves requested startingStreak and maxBpm when temporarily clamped and restored', () => {
+    const engine = new RhythmGameEngine();
+
+    // Lowering maxStreak temporarily clamps startingStreak to 10, then restoring restores 50
+    const lowered = engine.updateTuning({ maxStreak: 10 });
+    expect(lowered.maxStreak).toBe(10);
+    expect(lowered.startingStreak).toBe(10);
+
+    const restored = engine.updateTuning({ maxStreak: 100 });
+    expect(restored.maxStreak).toBe(100);
+    expect(restored.startingStreak).toBe(50);
+    expect(engine.getStreakState().value).toBe(50);
+
+    // Raising idle BPM above maxBpm temporarily raises maxBpm to 180, then lowering restores 160
+    engine.setBpm(180, 0);
+    expect(engine.getTuning().startingBpm).toBe(180);
+    expect(engine.getTuning().maxBpm).toBe(180);
+
+    engine.setBpm(80, 0);
+    expect(engine.getTuning().startingBpm).toBe(80);
+    expect(engine.getTuning().maxBpm).toBe(160);
+  });
 });
 
 describe('StreakTracker', () => {

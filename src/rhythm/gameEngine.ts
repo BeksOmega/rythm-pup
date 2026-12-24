@@ -149,6 +149,46 @@ export function findNearestLandingBeat(beatFloat: number): number {
   return cycleIndex * 2 + 1;
 }
 
+function mergeRequestedTuning(
+  base: GameTuningConfig,
+  partial?: Partial<GameTuningConfig>,
+): GameTuningConfig {
+  if (!partial) {
+    return { ...base };
+  }
+  const next: GameTuningConfig = { ...base };
+  if (typeof partial.autoSpeedUpEnabled === 'boolean') {
+    next.autoSpeedUpEnabled = partial.autoSpeedUpEnabled;
+  }
+  if (
+    partial.bpmIncreaseUnit === 'beats' ||
+    partial.bpmIncreaseUnit === 'seconds'
+  ) {
+    next.bpmIncreaseUnit = partial.bpmIncreaseUnit;
+  }
+  const numericKeys = [
+    'startingBpm',
+    'bpmIncreaseAmount',
+    'bpmIncreaseInterval',
+    'maxBpm',
+    'startingStreak',
+    'maxStreak',
+    'deathThreshold',
+    'greenHitGain',
+    'redAvoidGain',
+    'missedGreenPenalty',
+    'redHitPenalty',
+    'offBeatPenalty',
+  ] as const;
+  for (const key of numericKeys) {
+    const val = partial[key];
+    if (val !== undefined && Number.isFinite(val)) {
+      next[key] = val;
+    }
+  }
+  return next;
+}
+
 /**
  * Pure game engine coordinating beat timing, progressive BPM ramp-up,
  * jump/rest alternation, reinforcement-driven green/red color selection,
@@ -158,8 +198,9 @@ export class RhythmGameEngine {
   readonly clock: BeatClock;
   private readonly brain: CubeBrain;
   private readonly streakTracker: StreakTracker;
-  private readonly telemetry = new RunTelemetryTracker();
+  private telemetry = new RunTelemetryTracker();
   private readonly runHistory: RunHistoryStore;
+  private requestedTuning: GameTuningConfig;
   private tuning: GameTuningConfig;
   private status: RunStatus = 'idle';
   private currentCycle: CycleState | null = null;
@@ -172,10 +213,14 @@ export class RhythmGameEngine {
   private finalStats: RunStats | null = null;
 
   constructor(options: RhythmGameOptions = {}) {
-    this.tuning = sanitizeGameTuning(options.tuning, {
-      ...DEFAULT_GAME_TUNING,
-      startingBpm: options.initialBpm ?? DEFAULT_BPM,
-    });
+    this.requestedTuning = mergeRequestedTuning(
+      {
+        ...DEFAULT_GAME_TUNING,
+        startingBpm: options.initialBpm ?? DEFAULT_BPM,
+      },
+      options.tuning,
+    );
+    this.tuning = sanitizeGameTuning(this.requestedTuning);
     this.clock = new BeatClock(this.tuning.startingBpm);
     this.peakBpm = this.clock.getBpm();
     this.brain = new CubeBrain({
@@ -275,7 +320,8 @@ export class RhythmGameEngine {
     atTimeSec?: number,
   ): GameTuningConfig {
     const previous = this.tuning;
-    this.tuning = sanitizeGameTuning(partial, this.tuning);
+    this.requestedTuning = mergeRequestedTuning(this.requestedTuning, partial);
+    this.tuning = sanitizeGameTuning(this.requestedTuning);
 
     if (this.status === 'idle') {
       this.clock.setBpm(this.tuning.startingBpm, atTimeSec ?? 0);
@@ -320,7 +366,7 @@ export class RhythmGameEngine {
     this.previousCycle = null;
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
-    this.telemetry.reset(
+    this.telemetry = new RunTelemetryTracker(
       startTimeSec,
       this.streakTracker.getState().normalized,
     );
@@ -347,7 +393,10 @@ export class RhythmGameEngine {
       this.peakBpm = Math.max(this.peakBpm, applied);
       this.lastSpeedUpStep = this.computeSpeedUpStep(atTimeSec);
     } else if (this.status === 'idle') {
-      this.tuning = sanitizeGameTuning({ startingBpm: applied }, this.tuning);
+      this.requestedTuning = mergeRequestedTuning(this.requestedTuning, {
+        startingBpm: applied,
+      });
+      this.tuning = sanitizeGameTuning(this.requestedTuning);
       this.peakBpm = applied;
     }
     return applied;

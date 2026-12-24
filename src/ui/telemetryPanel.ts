@@ -336,7 +336,7 @@ export function initTelemetryPanel(
     greenDetail.textContent = `${actions.greenHits} hit · ${actions.missedGreens} miss (${formatRate(actions.greenHitRate)})`;
     redDetail.textContent = `${actions.redAvoids} avoid · ${actions.redHits} hit (${formatRate(actions.redAvoidRate)})`;
     offBeatDetail.textContent = `${actions.offBeatPresses} / ${actions.totalPresses} (${formatRate(actions.offBeatRate)})`;
-    netDeltaDetail.textContent = `${formatSignedNumber(actions.netStreakDeltaPer10Beats, 1)} / 10b (total ${actions.cumulativeStreakDelta > 0 ? `+${actions.cumulativeStreakDelta}` : actions.cumulativeStreakDelta})`;
+    netDeltaDetail.textContent = `${formatSignedNumber(actions.netStreakDeltaPer10Beats, 1)} / 10b (total ${formatSignedNumber(actions.cumulativeStreakDelta, 0)})`;
 
     // Timing Accuracy
     meanOffsetEl.textContent = `${formatSignedMs(timing.meanOffsetMs)} (${formatTimingBias(timing.meanOffsetMs)})`;

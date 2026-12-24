@@ -124,8 +124,6 @@ export interface TelemetryExportPayload {
 }
 
 interface MutableBpmBand {
-  id: BpmBandId;
-  label: string;
   greenHits: number;
   missedGreens: number;
   redAvoids: number;
@@ -224,16 +222,9 @@ export class RunTelemetryTracker {
   private spawnedGreenCount = 0;
   private spawnedRedCount = 0;
 
-  constructor() {
-    this.initBands();
-  }
-
-  private initBands(): void {
-    this.bpmBands.clear();
+  constructor(startTimeSec?: number, initialStreakNormalized = 0.5) {
     for (const def of BPM_BAND_DEFINITIONS) {
       this.bpmBands.set(def.id, {
-        id: def.id,
-        label: def.label,
         greenHits: 0,
         missedGreens: 0,
         redAvoids: 0,
@@ -241,36 +232,8 @@ export class RunTelemetryTracker {
         offBeatPresses: 0,
       });
     }
-  }
-
-  reset(startTimeSec?: number, initialStreakNormalized = 0.5): void {
-    this.greenHits = 0;
-    this.missedGreens = 0;
-    this.redAvoids = 0;
-    this.redHits = 0;
-    this.offBeatPresses = 0;
-    this.duplicatePresses = 0;
-    this.cumulativeStreakDelta = 0;
-    this.beatsElapsed = 0;
-
-    this.timingOffsetsMs = [];
-    this.lastHitOffsetMs = null;
-
-    this.initBands();
-    this.bpmAtFirstMiss = null;
-    this.bpmAtDeath = null;
-
     this.lastSampleTimeSec = startTimeSec ?? null;
-    this.trackedTimeSec = 0;
-    this.dangerZoneTimeSec = 0;
     this.inDangerZone = initialStreakNormalized <= DANGER_ZONE_THRESHOLD;
-    this.awaitingRecovery = false;
-    this.dangerDrops = 0;
-    this.recoveries = 0;
-    this.deathReason = null;
-
-    this.spawnedGreenCount = 0;
-    this.spawnedRedCount = 0;
   }
 
   recordBoxSpawn(color: ActiveBoxColor): void {
@@ -546,19 +509,16 @@ function getDefaultStorage(): StorageLike | null {
 export class RunHistoryStore {
   private readonly maxEntries: number;
   private readonly storage: StorageLike | null;
-  private readonly storageKey: string;
   private records: CompletedRunRecord[] = [];
   private nextId = 1;
 
   constructor(options?: {
     maxEntries?: number;
     storage?: StorageLike | null;
-    storageKey?: string;
   }) {
     this.maxEntries = Math.max(1, options?.maxEntries ?? MAX_RUN_HISTORY);
     this.storage =
       options?.storage !== undefined ? options.storage : getDefaultStorage();
-    this.storageKey = options?.storageKey ?? TELEMETRY_HISTORY_STORAGE_KEY;
     this.load();
   }
 
@@ -573,11 +533,10 @@ export class RunHistoryStore {
     stats: RunStats;
     telemetry: TelemetrySnapshot;
     tuning: GameTuningConfig;
-    completedAt?: string;
   }): CompletedRunRecord {
     const entry: CompletedRunRecord = {
       id: this.nextId,
-      completedAt: params.completedAt ?? new Date().toISOString(),
+      completedAt: new Date().toISOString(),
       durationSec: roundTo(params.stats.survivalTimeSec, 2),
       beatsSurvived: params.stats.beatsSurvived,
       score: params.stats.score,
@@ -612,7 +571,7 @@ export class RunHistoryStore {
       return;
     }
     try {
-      const raw = this.storage.getItem(this.storageKey);
+      const raw = this.storage.getItem(TELEMETRY_HISTORY_STORAGE_KEY);
       if (!raw) {
         return;
       }
@@ -644,7 +603,10 @@ export class RunHistoryStore {
       return;
     }
     try {
-      this.storage.setItem(this.storageKey, JSON.stringify(this.records));
+      this.storage.setItem(
+        TELEMETRY_HISTORY_STORAGE_KEY,
+        JSON.stringify(this.records),
+      );
     } catch {
       // Ignore storage quota or private-mode errors
     }
