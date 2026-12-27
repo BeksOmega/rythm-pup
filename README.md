@@ -52,7 +52,7 @@ src/
 Three workflows live in `.github/workflows/`, alongside `.github/dependabot.yml`:
 
 1. **`ci.yml`** (runs on pushes to `main` and PRs):
-   - Runs `npm ci`, `npm run check`, `npm run unused-deps`, `npm run typecheck`, `npm test`, and `npm run build`.
+   - Runs `npm ci`, `npm run check`, `actionlint` (with `shellcheck`), `npm run unused-deps`, `npm run typecheck`, `npm test`, and `npm run build`.
    - Dynamically sets `VITE_BASE_PATH` to `/rythm-pup/` on `main` and `/rythm-pup/pr-preview/pr-<number>/` on pull requests so all Vite asset URLs resolve cleanly.
    - Deploys `main` to the root of the `gh-pages` branch (preserving `pr-preview/`).
    - Deploys open PRs from this repository (excluding `dependabot[bot]`) to `gh-pages` under `pr-preview/pr-<number>/` and posts/updates a PR comment with the live preview URL.
