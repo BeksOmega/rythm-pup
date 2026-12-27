@@ -15,6 +15,10 @@ interface BpmRampConfig {
   bpmIncreaseUnit: BpmRampIntervalUnit;
   /** Maximum BPM cap that auto speed-up will not exceed. */
   maxBpm: number;
+  /** Base BPM dip applied at the next cycle boundary on unlock (1.5x on behavior/rule-flip unlocks). */
+  unlockReliefBpm: number;
+  /** Minimum number of 2-beat cycles to hold auto speed-up after an unlock. */
+  unlockBreatherCycles: number;
 }
 
 export interface StreakConfig {
@@ -51,6 +55,10 @@ const MIN_BPM_INCREASE_AMOUNT = 1;
 const MAX_BPM_INCREASE_AMOUNT = 30;
 const MIN_BPM_INCREASE_INTERVAL = 2;
 const MAX_BPM_INCREASE_INTERVAL = 64;
+const MIN_UNLOCK_RELIEF_BPM = 0;
+const MAX_UNLOCK_RELIEF_BPM = 40;
+const MIN_UNLOCK_BREATHER_CYCLES = 0;
+const MAX_UNLOCK_BREATHER_CYCLES = 12;
 
 const MIN_MAX_STREAK = 10;
 const MAX_MAX_STREAK = 200;
@@ -67,6 +75,8 @@ export const DEFAULT_GAME_TUNING: Readonly<GameTuningConfig> = Object.freeze({
   bpmIncreaseInterval: 8,
   bpmIncreaseUnit: 'beats',
   maxBpm: 160,
+  unlockReliefBpm: 10,
+  unlockBreatherCycles: 4,
   startingStreak: 50,
   maxStreak: 100,
   deathThreshold: 0,
@@ -147,6 +157,20 @@ export function sanitizeGameTuning(
       ? partial.bpmIncreaseUnit
       : DEFAULT_GAME_TUNING.bpmIncreaseUnit;
 
+  const unlockReliefBpm = clampInt(
+    partial.unlockReliefBpm,
+    DEFAULT_GAME_TUNING.unlockReliefBpm,
+    MIN_UNLOCK_RELIEF_BPM,
+    MAX_UNLOCK_RELIEF_BPM,
+  );
+
+  const unlockBreatherCycles = clampInt(
+    partial.unlockBreatherCycles,
+    DEFAULT_GAME_TUNING.unlockBreatherCycles,
+    MIN_UNLOCK_BREATHER_CYCLES,
+    MAX_UNLOCK_BREATHER_CYCLES,
+  );
+
   const maxStreak = clampInt(
     partial.maxStreak,
     DEFAULT_GAME_TUNING.maxStreak,
@@ -222,6 +246,8 @@ export function sanitizeGameTuning(
     bpmIncreaseInterval,
     bpmIncreaseUnit,
     maxBpm,
+    unlockReliefBpm,
+    unlockBreatherCycles,
     startingStreak,
     maxStreak,
     deathThreshold,

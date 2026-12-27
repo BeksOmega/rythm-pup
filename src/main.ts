@@ -24,6 +24,7 @@ import {
   RhythmGameEngine,
   type RunStats,
   type StreakState,
+  type TempoDirection,
 } from './rhythm/gameEngine';
 import { DANGER_ZONE_THRESHOLD } from './rhythm/telemetry';
 import { getRequiredElement } from './ui/dom';
@@ -75,7 +76,7 @@ const TRIGGER_COLORS: Record<
   squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd, accent: 0xa78bfa },
 };
 
-type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost';
+type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost' | 'relief';
 
 type DisplayMode = 'colors' | 'words' | 'pictures';
 
@@ -842,13 +843,15 @@ async function bootstrap(): Promise<void> {
     brainPulse.trigger = trigger;
   };
 
-  const triggerBpmFlash = (): void => {
-    hudBpmCard.classList.add('is-ramping');
+  const triggerBpmFlash = (direction: TempoDirection = 'increased'): void => {
+    const flashClass = direction === 'eased' ? 'is-easing' : 'is-ramping';
+    hudBpmCard.classList.remove('is-ramping', 'is-easing');
+    hudBpmCard.classList.add(flashClass);
     if (bpmFlashTimeout !== null) {
       window.clearTimeout(bpmFlashTimeout);
     }
     bpmFlashTimeout = window.setTimeout(() => {
-      hudBpmCard.classList.remove('is-ramping');
+      hudBpmCard.classList.remove('is-ramping', 'is-easing');
       bpmFlashTimeout = null;
     }, 650);
   };
@@ -1062,15 +1065,34 @@ async function bootstrap(): Promise<void> {
     hudBpmValue.textContent = String(rounded);
   };
 
-  const updateRampTag = (tuning: GameTuningConfig): void => {
+  const updateRampTag = (
+    tuning: GameTuningConfig,
+    inBreather = false,
+    stepBpmCeiling: number | null = null,
+    currentBpm: number = engine.getBpm(),
+  ): void => {
+    hudBpmRampTag.classList.remove('is-off', 'is-breather', 'is-capped');
     if (!tuning.autoSpeedUpEnabled) {
       hudBpmRampTag.textContent = 'MANUAL';
       hudBpmRampTag.classList.add('is-off');
       return;
     }
+    if (engine.isRunning() && inBreather) {
+      hudBpmRampTag.textContent = 'BREATHER';
+      hudBpmRampTag.classList.add('is-breather');
+      return;
+    }
+    if (
+      engine.isRunning() &&
+      stepBpmCeiling !== null &&
+      currentBpm >= stepBpmCeiling
+    ) {
+      hudBpmRampTag.textContent = `CAP ${Math.round(stepBpmCeiling)}`;
+      hudBpmRampTag.classList.add('is-capped');
+      return;
+    }
     const unitSuffix = tuning.bpmIncreaseUnit === 'beats' ? 'b' : 's';
     hudBpmRampTag.textContent = `+${tuning.bpmIncreaseAmount} / ${tuning.bpmIncreaseInterval}${unitSuffix}`;
-    hudBpmRampTag.classList.remove('is-off');
   };
 
   const updateStreakUi = (streak: StreakState): void => {
@@ -1200,6 +1222,7 @@ async function bootstrap(): Promise<void> {
       engine.stop();
       hideUnlockBanner();
       updateBpmReadout(engine.getBpm());
+      updateRampTag(engine.getTuning());
       hideGameOver();
       updateControlsUi(false);
       setFeedback('Stopped — Press Start to play again', 'neutral');
@@ -1267,7 +1290,9 @@ async function bootstrap(): Promise<void> {
     const requestedBpm = Number(bpmSlider.value);
     const appliedBpm = engine.setBpm(requestedBpm, audio.getCurrentTime());
     updateBpmReadout(appliedBpm);
-    tunerPanel.syncFromTuning(engine.getTuning());
+    const tuning = engine.getTuning();
+    updateRampTag(tuning, false, null, appliedBpm);
+    tunerPanel.syncFromTuning(tuning);
   });
 
   bpmSlider.addEventListener('change', () => {
@@ -1452,11 +1477,27 @@ async function bootstrap(): Promise<void> {
       showUnlockBanner(tick.unlockedStep);
     }
 
+    if (engine.isRunning()) {
+      updateRampTag(
+        engine.getTuning(),
+        tick.inBreather,
+        tick.stepBpmCeiling,
+        tick.currentBpm,
+      );
+    }
+
     if (tick.bpmChanged) {
       updateBpmReadout(tick.currentBpm);
-      triggerBpmFlash();
+      triggerBpmFlash(tick.tempoDirection);
       if (tick.missedGreenBeat === null) {
-        setFeedback(`SPEED UP! ${Math.round(tick.currentBpm)} BPM`, 'boost');
+        if (tick.tempoDirection === 'eased') {
+          setFeedback(
+            `BREATHER · ${Math.round(tick.currentBpm)} BPM`,
+            'relief',
+          );
+        } else {
+          setFeedback(`SPEED UP! ${Math.round(tick.currentBpm)} BPM`, 'boost');
+        }
       }
     }
 

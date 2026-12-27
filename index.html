@@ -546,6 +546,56 @@
               aria-label="Max BPM"
             />
           </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-unlock-relief-num">Unlock Relief (&minus;BPM)</label>
+              <input
+                id="tune-unlock-relief-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="40"
+                step="1"
+                value="10"
+              />
+            </div>
+            <input
+              id="tune-unlock-relief-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="40"
+              step="1"
+              value="10"
+              aria-label="Unlock relief BPM dip"
+            />
+          </div>
+
+          <div class="tuner-field">
+            <div class="tuner-field-head">
+              <label class="tuner-label" for="tune-breather-cycles-num">Breather Hold (Cycles)</label>
+              <input
+                id="tune-breather-cycles-num"
+                type="number"
+                class="tuner-number"
+                min="0"
+                max="12"
+                step="1"
+                value="4"
+              />
+            </div>
+            <input
+              id="tune-breather-cycles-range"
+              type="range"
+              class="tuner-range"
+              min="0"
+              max="12"
+              step="1"
+              value="4"
+              aria-label="Unlock breather hold cycles"
+            />
+          </div>
         </section>
 
         <section class="tuner-section">

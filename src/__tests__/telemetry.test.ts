@@ -172,6 +172,7 @@ describe('RhythmGameEngine telemetry tracking', () => {
       tuning: {
         startingBpm: 90,
         autoSpeedUpEnabled: true,
+        progressiveTriggersEnabled: false,
         bpmIncreaseAmount: 30,
         bpmIncreaseInterval: 2,
         bpmIncreaseUnit: 'beats',
