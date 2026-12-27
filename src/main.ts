@@ -25,6 +25,7 @@ import {
   RhythmGameEngine,
   type RunStats,
   type StreakState,
+  type TempoDirection,
 } from './rhythm/gameEngine';
 import { DANGER_ZONE_THRESHOLD } from './rhythm/telemetry';
 import { getRequiredElement } from './ui/dom';
@@ -74,7 +75,7 @@ const TRIGGER_COLORS: Record<
   squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd },
 };
 
-type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost';
+type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost' | 'relief';
 
 const START_FEEDBACK =
   'Watch the pictures — hit Space when the pup reaction fits the trigger!';
@@ -741,13 +742,15 @@ async function bootstrap(): Promise<void> {
     brainPulse.trigger = trigger;
   };
 
-  const triggerBpmFlash = (): void => {
-    hudBpmCard.classList.add('is-ramping');
+  const triggerBpmFlash = (direction: TempoDirection = 'increased'): void => {
+    const flashClass = direction === 'eased' ? 'is-easing' : 'is-ramping';
+    hudBpmCard.classList.remove('is-ramping', 'is-easing');
+    hudBpmCard.classList.add(flashClass);
     if (bpmFlashTimeout !== null) {
       window.clearTimeout(bpmFlashTimeout);
     }
     bpmFlashTimeout = window.setTimeout(() => {
-      hudBpmCard.classList.remove('is-ramping');
+      hudBpmCard.classList.remove('is-ramping', 'is-easing');
       bpmFlashTimeout = null;
     }, 650);
   };
@@ -947,15 +950,33 @@ async function bootstrap(): Promise<void> {
     hudBpmValue.textContent = String(rounded);
   };
 
-  const updateRampTag = (tuning: GameTuningConfig): void => {
+  const updateRampTag = (
+    tuning: GameTuningConfig,
+    inBreather = false,
+    stepBpmCeiling: number | null = null,
+  ): void => {
+    hudBpmRampTag.classList.remove('is-off', 'is-breather', 'is-capped');
     if (!tuning.autoSpeedUpEnabled) {
       hudBpmRampTag.textContent = 'MANUAL';
       hudBpmRampTag.classList.add('is-off');
       return;
     }
+    if (engine.isRunning() && inBreather) {
+      hudBpmRampTag.textContent = 'BREATHER';
+      hudBpmRampTag.classList.add('is-breather');
+      return;
+    }
+    if (
+      engine.isRunning() &&
+      stepBpmCeiling !== null &&
+      engine.getBpm() >= stepBpmCeiling
+    ) {
+      hudBpmRampTag.textContent = `CAP ${Math.round(stepBpmCeiling)}`;
+      hudBpmRampTag.classList.add('is-capped');
+      return;
+    }
     const unitSuffix = tuning.bpmIncreaseUnit === 'beats' ? 'b' : 's';
     hudBpmRampTag.textContent = `+${tuning.bpmIncreaseAmount} / ${tuning.bpmIncreaseInterval}${unitSuffix}`;
-    hudBpmRampTag.classList.remove('is-off');
   };
 
   const updateStreakUi = (streak: StreakState): void => {
@@ -1319,11 +1340,20 @@ async function bootstrap(): Promise<void> {
       showUnlockBanner(tick.unlockedStep);
     }
 
+    updateRampTag(engine.getTuning(), tick.inBreather, tick.stepBpmCeiling);
+
     if (tick.bpmChanged) {
       updateBpmReadout(tick.currentBpm);
-      triggerBpmFlash();
+      triggerBpmFlash(tick.tempoDirection);
       if (tick.missedGreenBeat === null) {
-        setFeedback(`SPEED UP! ${Math.round(tick.currentBpm)} BPM`, 'boost');
+        if (tick.tempoDirection === 'eased') {
+          setFeedback(
+            `BREATHER · ${Math.round(tick.currentBpm)} BPM`,
+            'relief',
+          );
+        } else {
+          setFeedback(`SPEED UP! ${Math.round(tick.currentBpm)} BPM`, 'boost');
+        }
       }
     }
 

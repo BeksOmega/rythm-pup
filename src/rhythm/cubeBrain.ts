@@ -204,6 +204,13 @@ export class CubeBrain {
     return false;
   }
 
+  isFinalStepPracticed(): boolean {
+    return (
+      this.unlockedStepCount >= PROGRESSION_STEPS.length &&
+      this.stepPracticeCount >= STEP_PRACTICE_JUDGMENTS_REQUIRED
+    );
+  }
+
   getUnlockedTriggers(): TriggerType[] {
     return TRIGGERS.filter((trigger) => this.isTriggerUnlocked(trigger));
   }
@@ -642,21 +649,26 @@ export class CubeBrain {
     trigger: TriggerType,
     behavior: BehaviorType,
   ): void {
-    const required = this.getStepPracticeRequired();
-    if (required <= 0) {
+    if (!this.progressiveTriggersEnabled || this.unlockedStepCount <= 1) {
       return;
     }
     const currentStep = PROGRESSION_STEPS[this.unlockedStepCount - 1];
     if (!currentStep || currentStep.trigger !== trigger) {
       return;
     }
+    // Step 8 has no spotlight (stepPracticeRequired is 0), so Squirrel -> zoomies
+    // is rare once Squirrel is mastered; count any Squirrel judgment to lift its cap.
     if (
+      this.unlockedStepCount < PROGRESSION_STEPS.length &&
       currentStep.kind === 'behavior' &&
       !currentStep.behaviors.includes(behavior)
     ) {
       return;
     }
-    this.stepPracticeCount = Math.min(required, this.stepPracticeCount + 1);
+    this.stepPracticeCount = Math.min(
+      STEP_PRACTICE_JUDGMENTS_REQUIRED,
+      this.stepPracticeCount + 1,
+    );
   }
 
   private evaluateNextUnlock(

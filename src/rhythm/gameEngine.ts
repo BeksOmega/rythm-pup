@@ -1,5 +1,5 @@
 import { BeatClock, DEFAULT_BPM } from './beatClock';
-import { getBehaviorColor } from './behaviors';
+import { getBehaviorColor, PROGRESSION_STEPS } from './behaviors';
 import {
   type ActiveBoxColor,
   type BehaviorType,
@@ -47,6 +47,8 @@ export type DeathReason = 'missed-green' | 'wrong-color' | 'off-beat' | 'tuned';
 export type HitOutcome =
   'hit' | 'wrong-color' | 'too-early' | 'too-late' | 'duplicate';
 
+export type TempoDirection = 'increased' | 'eased' | 'held';
+
 export interface RunStats {
   score: number;
   survivalTimeSec: number;
@@ -83,8 +85,14 @@ export interface JudgmentResult {
 }
 
 export interface EngineTickResult {
-  /** True if progressive BPM ramp-up increased the BPM on this tick. */
+  /** True if automatic tempo control changed the BPM (increased or eased) on this tick. */
   bpmChanged: boolean;
+  /** Direction of automatic tempo control on this tick. */
+  tempoDirection: TempoDirection;
+  /** True while an unlock breather window is holding automatic BPM increases. */
+  inBreather: boolean;
+  /** Active step-scoped BPM ceiling (clamped to [startingBpm, maxBpm]), or null when uncapped. */
+  stepBpmCeiling: number | null;
   /** BPM after this tick. */
   currentBpm: number;
   /** Beat index of a green landing beat missed on this tick, or null. */
@@ -199,6 +207,9 @@ export class RhythmGameEngine {
   private score = 0;
   private runStartTimeSec = 0;
   private lastSpeedUpStep = 0;
+  private pendingReliefCycleIndex: number | null = null;
+  private pendingReliefDipBpm = 0;
+  private breatherEndCycleIndex: number | null = null;
   private peakBpm: number;
   private deathReason: DeathReason | null = null;
   private finalStats: RunStats | null = null;
@@ -269,6 +280,7 @@ export class RhythmGameEngine {
   resetBrain(): void {
     this.brain.reset();
     this.clearShowcaseState();
+    this.clearTempoReliefState();
   }
 
   getBpm(): number {
@@ -341,8 +353,12 @@ export class RhythmGameEngine {
       this.tuning.progressiveTriggersEnabled
     ) {
       this.showcaseQueue = [];
+      this.clearTempoReliefState();
       this.nonSpotlightCyclesSinceTarget = 0;
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
+    }
+    if (previous.autoSpeedUpEnabled && !this.tuning.autoSpeedUpEnabled) {
+      this.clearTempoReliefState();
     }
 
     if (this.status === 'idle') {
@@ -383,6 +399,7 @@ export class RhythmGameEngine {
     this.currentCycle = null;
     this.previousCycle = null;
     this.clearShowcaseState();
+    this.clearTempoReliefState();
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
     this.telemetry = new RunTelemetryTracker(
@@ -405,12 +422,14 @@ export class RhythmGameEngine {
     this.clock.stop();
     this.clock.setBpm(this.tuning.startingBpm, 0);
     this.clearShowcaseState();
+    this.clearTempoReliefState();
     this.status = 'idle';
   }
 
   setBpm(newBpm: number, atTimeSec: number): number {
     const applied = this.clock.setBpm(newBpm, atTimeSec);
     if (this.status === 'running') {
+      this.clearTempoReliefState();
       this.peakBpm = Math.max(this.peakBpm, applied);
       this.lastSpeedUpStep = this.computeSpeedUpStep(atTimeSec);
     } else if (this.status === 'idle') {
@@ -435,6 +454,9 @@ export class RhythmGameEngine {
       overrides: Partial<EngineTickResult> = {},
     ): EngineTickResult => ({
       bpmChanged: false,
+      tempoDirection: 'held',
+      inBreather: false,
+      stepBpmCeiling: this.getActiveStepCeiling(),
       currentBpm: this.clock.getBpm(),
       missedGreenBeat: null,
       missedTrigger: null,
@@ -479,26 +501,68 @@ export class RhythmGameEngine {
     const avoidedRed = this.consumeAvoidedRedBeat(timeSec);
 
     let bpmChanged = false;
+    let tempoDirection: TempoDirection = 'held';
+    const stepBpmCeiling = this.getActiveStepCeiling();
+
     if (this.tuning.autoSpeedUpEnabled) {
-      const currentStep = this.computeSpeedUpStep(timeSec);
-      if (currentStep > this.lastSpeedUpStep) {
-        const stepsGained = currentStep - this.lastSpeedUpStep;
-        this.lastSpeedUpStep = currentStep;
+      if (
+        this.pendingReliefCycleIndex !== null &&
+        currentCycleIndex >= this.pendingReliefCycleIndex
+      ) {
         const currentBpm = this.clock.getBpm();
-        const targetBpm = Math.min(
-          this.tuning.maxBpm,
-          currentBpm + stepsGained * this.tuning.bpmIncreaseAmount,
+        const relievedBpm = Math.max(
+          this.tuning.startingBpm,
+          currentBpm - this.pendingReliefDipBpm,
         );
-        if (targetBpm > currentBpm) {
-          const applied = this.clock.setBpm(targetBpm, timeSec);
-          this.peakBpm = Math.max(this.peakBpm, applied);
-          bpmChanged = applied !== currentBpm;
+        this.pendingReliefCycleIndex = null;
+        this.pendingReliefDipBpm = 0;
+        if (relievedBpm < currentBpm) {
+          const applied = this.clock.setBpm(relievedBpm, timeSec);
+          if (applied !== currentBpm) {
+            bpmChanged = true;
+            tempoDirection = 'eased';
+          }
+        }
+      }
+
+      if (this.breatherEndCycleIndex !== null) {
+        this.lastSpeedUpStep = this.computeSpeedUpStep(timeSec);
+        if (!this.isInBreather(currentCycleIndex)) {
+          this.breatherEndCycleIndex = null;
+        }
+      }
+
+      if (!this.isInBreather(currentCycleIndex) && tempoDirection !== 'eased') {
+        const currentStep = this.computeSpeedUpStep(timeSec);
+        if (currentStep > this.lastSpeedUpStep) {
+          const stepsGained = currentStep - this.lastSpeedUpStep;
+          this.lastSpeedUpStep = currentStep;
+          const currentBpm = this.clock.getBpm();
+          const effectiveCeiling = stepBpmCeiling ?? this.tuning.maxBpm;
+          const targetBpm = Math.min(
+            effectiveCeiling,
+            currentBpm + stepsGained * this.tuning.bpmIncreaseAmount,
+          );
+          if (targetBpm > currentBpm) {
+            const applied = this.clock.setBpm(targetBpm, timeSec);
+            this.peakBpm = Math.max(this.peakBpm, applied);
+            if (applied !== currentBpm) {
+              bpmChanged = true;
+              tempoDirection = 'increased';
+            }
+          }
         }
       }
     }
 
+    const inBreather =
+      this.tuning.autoSpeedUpEnabled && this.isInBreather(currentCycleIndex);
+
     return buildResult({
       bpmChanged,
+      tempoDirection,
+      inBreather,
+      stepBpmCeiling,
       missedGreenBeat: missedGreen?.beat ?? null,
       missedTrigger: missedGreen?.trigger ?? null,
       missedBehavior: missedGreen?.behavior ?? null,
@@ -751,6 +815,39 @@ export class RhythmGameEngine {
     return Math.floor(beatFloat / this.tuning.bpmIncreaseInterval);
   }
 
+  private getActiveStepCeiling(): number | null {
+    if (
+      !this.tuning.progressiveTriggersEnabled ||
+      this.brain.isFinalStepPracticed()
+    ) {
+      return null;
+    }
+    const brainState = this.brain.getState();
+    const activeStep = PROGRESSION_STEPS[brainState.unlockedStepCount - 1];
+    if (!activeStep) {
+      return null;
+    }
+    return Math.min(
+      this.tuning.maxBpm,
+      Math.max(this.tuning.startingBpm, activeStep.bpmCeiling),
+    );
+  }
+
+  private isInBreather(currentCycleIndex: number): boolean {
+    return (
+      this.pendingReliefCycleIndex !== null ||
+      (this.breatherEndCycleIndex !== null &&
+        (currentCycleIndex < this.breatherEndCycleIndex ||
+          this.showcaseQueue.length > 0))
+    );
+  }
+
+  private clearTempoReliefState(): void {
+    this.pendingReliefCycleIndex = null;
+    this.pendingReliefDipBpm = 0;
+    this.breatherEndCycleIndex = null;
+  }
+
   private triggerDeath(reason: DeathReason, timeSec: number): void {
     const beatsElapsed = Math.max(0, this.clock.getBeatPosition(timeSec));
     this.telemetry.recordDeath({
@@ -768,6 +865,7 @@ export class RhythmGameEngine {
       tuning: this.getTuning(),
     });
     this.clearShowcaseState();
+    this.clearTempoReliefState();
     this.status = 'dead';
     this.clock.stop();
   }
@@ -784,6 +882,29 @@ export class RhythmGameEngine {
     timeSec: number,
   ): void {
     this.enqueueShowcaseStep(step);
+    if (this.tuning.autoSpeedUpEnabled) {
+      const nextCycleIndex = Math.floor(Math.floor(Math.max(0, beat)) / 2) + 1;
+      const baseRelief = this.tuning.unlockReliefBpm;
+      const reliefDip =
+        step.kind === 'behavior' ? Math.round(baseRelief * 1.5) : baseRelief;
+      if (reliefDip > 0) {
+        this.pendingReliefDipBpm = Math.max(
+          this.pendingReliefDipBpm,
+          reliefDip,
+        );
+        if (this.pendingReliefCycleIndex === null) {
+          this.pendingReliefCycleIndex = nextCycleIndex;
+        }
+      }
+      const breatherDurationCycles = Math.max(
+        this.showcaseQueue.length,
+        this.tuning.unlockBreatherCycles,
+      );
+      this.breatherEndCycleIndex = Math.max(
+        this.breatherEndCycleIndex ?? 0,
+        nextCycleIndex + breatherDurationCycles,
+      );
+    }
     this.telemetry.recordUnlock({
       step: step.step,
       kind: step.kind,

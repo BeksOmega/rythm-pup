@@ -115,6 +115,11 @@ body {
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
 }
 
+.hud-bpm-card.is-easing {
+  border-color: rgba(45, 212, 191, 0.85);
+  box-shadow: 0 0 18px rgba(45, 212, 191, 0.32);
+}
+
 .hud-streak-card {
   min-width: 184px;
   gap: 4px;
@@ -161,6 +166,18 @@ body {
   color: var(--text-muted);
   background: rgba(148, 163, 184, 0.1);
   border-color: rgba(148, 163, 184, 0.25);
+}
+
+.hud-pill.is-breather {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.18);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.hud-pill.is-capped {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
 }
 
 .hud-stat-number,
@@ -360,6 +377,12 @@ body {
   color: #bae6fd;
   background: rgba(12, 74, 110, 0.8);
   border-color: rgba(56, 189, 248, 0.75);
+}
+
+.feedback-relief {
+  color: #99f6e4;
+  background: rgba(17, 94, 89, 0.8);
+  border-color: rgba(45, 212, 191, 0.75);
 }
 
 .hud-bottom {

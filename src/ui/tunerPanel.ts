@@ -100,6 +100,20 @@ export function initTunerPanel(
       numberEl: getRequiredElement<HTMLInputElement>('tune-max-bpm-num'),
     },
     {
+      key: 'unlockReliefBpm',
+      rangeEl: getRequiredElement<HTMLInputElement>('tune-unlock-relief-range'),
+      numberEl: getRequiredElement<HTMLInputElement>('tune-unlock-relief-num'),
+    },
+    {
+      key: 'unlockBreatherCycles',
+      rangeEl: getRequiredElement<HTMLInputElement>(
+        'tune-breather-cycles-range',
+      ),
+      numberEl: getRequiredElement<HTMLInputElement>(
+        'tune-breather-cycles-num',
+      ),
+    },
+    {
       key: 'startingStreak',
       rangeEl: getRequiredElement<HTMLInputElement>(
         'tune-starting-streak-range',

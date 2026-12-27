@@ -21,6 +21,8 @@ describe('sanitizeGameTuning', () => {
       maxBpm: 120, // below startingBpm -> raised to startingBpm
       bpmIncreaseAmount: 999,
       bpmIncreaseInterval: 1,
+      unlockReliefBpm: 99,
+      unlockBreatherCycles: -3,
       maxStreak: 20,
       deathThreshold: 25, // >= maxStreak -> clamped to maxStreak - 1
       startingStreak: 5, // <= deathThreshold -> raised to deathThreshold + 1 (maxStreak)
@@ -33,6 +35,8 @@ describe('sanitizeGameTuning', () => {
     expect(sanitized.maxBpm).toBe(170);
     expect(sanitized.bpmIncreaseAmount).toBe(30);
     expect(sanitized.bpmIncreaseInterval).toBe(2);
+    expect(sanitized.unlockReliefBpm).toBe(40);
+    expect(sanitized.unlockBreatherCycles).toBe(0);
     expect(sanitized.maxStreak).toBe(20);
     expect(sanitized.deathThreshold).toBe(19);
     expect(sanitized.startingStreak).toBe(20);
@@ -185,6 +189,7 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
       random: () => 0.9, // always red so no missed-green death during idle survival
       tuning: {
         autoSpeedUpEnabled: true,
+        progressiveTriggersEnabled: false,
         startingBpm: 120, // 0.5s per beat
         bpmIncreaseAmount: 10,
         bpmIncreaseInterval: 4,
@@ -228,6 +233,7 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
       random: () => 0.9, // always red
       tuning: {
         autoSpeedUpEnabled: true,
+        progressiveTriggersEnabled: false,
         startingBpm: 80,
         bpmIncreaseAmount: 10,
         bpmIncreaseInterval: 5,
@@ -277,6 +283,7 @@ describe('RhythmGameEngine progressive BPM ramp-up', () => {
       random: () => 0.9,
       tuning: {
         autoSpeedUpEnabled: true,
+        progressiveTriggersEnabled: false,
         startingBpm: 85,
         bpmIncreaseAmount: 15,
         bpmIncreaseInterval: 4,
@@ -444,6 +451,288 @@ describe('RhythmGameEngine streak, death, and restart', () => {
   });
 });
 
+function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('RhythmGameEngine sawtooth tempo relief & step-scoped BPM ceilings', () => {
+  it('enforces step-scoped BPM ceilings clamped to [startingBpm, maxBpm]', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.9, // always red so player stays on Step 1
+      tuning: {
+        progressiveTriggersEnabled: true,
+        autoSpeedUpEnabled: true,
+        startingBpm: 80,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 2,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 160,
+      },
+    });
+
+    engine.start(0);
+
+    // Beat 2: 80 -> 90 BPM
+    const tBeat2 = engine.clock.getTimeForBeat(2);
+    const tick1 = engine.update(tBeat2 + 0.001);
+    expect(tick1.bpmChanged).toBe(true);
+    expect(tick1.tempoDirection).toBe('increased');
+    expect(tick1.currentBpm).toBe(90);
+    expect(tick1.stepBpmCeiling).toBe(95);
+
+    // Beat 4: 90 -> 95 BPM (clamped to Step 1 ceiling)
+    const tBeat4 = engine.clock.getTimeForBeat(4);
+    const tick2 = engine.update(tBeat4 + 0.001);
+    expect(tick2.bpmChanged).toBe(true);
+    expect(tick2.tempoDirection).toBe('increased');
+    expect(tick2.currentBpm).toBe(95);
+
+    // Beat 6: held at Step 1 ceiling
+    const tBeat6 = engine.clock.getTimeForBeat(6);
+    const tick3 = engine.update(tBeat6 + 0.001);
+    expect(tick3.bpmChanged).toBe(false);
+    expect(tick3.tempoDirection).toBe('held');
+    expect(tick3.currentBpm).toBe(95);
+
+    // Custom startingBpm above Step 1 ceiling (95) clamps ceiling up to startingBpm
+    const highStartEngine = new RhythmGameEngine({
+      random: () => 0.9,
+      tuning: {
+        progressiveTriggersEnabled: true,
+        autoSpeedUpEnabled: true,
+        startingBpm: 110,
+        bpmIncreaseAmount: 10,
+        bpmIncreaseInterval: 2,
+        maxBpm: 160,
+      },
+    });
+    highStartEngine.start(0);
+    const highTick = highStartEngine.update(
+      highStartEngine.clock.getTimeForBeat(4) + 0.001,
+    );
+    expect(highTick.stepBpmCeiling).toBe(110);
+    expect(highTick.currentBpm).toBe(110);
+    expect(highTick.bpmChanged).toBe(false);
+  });
+
+  it('eases BPM at the next cycle boundary on unlock, floors at startingBpm, holds without accumulating speed-ups, and resumes smoothly', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.05, // always green so Tree masters quickly
+      tuning: {
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 60, // 2 green hits (50 -> 56 -> 62%) unlock Step 2
+        autoSpeedUpEnabled: true,
+        startingBpm: 80,
+        bpmIncreaseAmount: 5,
+        bpmIncreaseInterval: 2, // fast ramp to reach Step 1 ceiling (95) before unlock
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 160,
+        unlockReliefBpm: 10,
+        unlockBreatherCycles: 4,
+      },
+    });
+
+    engine.start(0);
+
+    // Hit green at beat 1 (56%), ramp 80 -> 85 at beat 2, then hit green at beat 3 (62%, unlocks Step 2)
+    engine.update(engine.clock.getTimeForBeat(0.5));
+    const hit1 = engine.judgePress(engine.clock.getTimeForBeat(1));
+    expect(hit1.outcome).toBe('hit');
+    expect(hit1.unlockedStep).toBeNull();
+
+    // Beat 2 -> ramps 80 -> 85 BPM
+    const ramp1 = engine.update(engine.clock.getTimeForBeat(2) + 0.001);
+    expect(ramp1.bpmChanged).toBe(true);
+    expect(ramp1.tempoDirection).toBe('increased');
+    expect(ramp1.currentBpm).toBe(85);
+
+    // Beat 3 -> hit green -> unlocks Step 2 (trigger unlock: -10 BPM dip, floored at startingBpm 80!)
+    const hit2 = engine.judgePress(engine.clock.getTimeForBeat(3));
+    expect(hit2.outcome).toBe('hit');
+    expect(hit2.unlockedStep?.step).toBe(2);
+
+    // Still in cycle 1 (beat 3.5): dip has NOT happened mid-cycle, breather is active
+    const midCycle = engine.update(engine.clock.getTimeForBeat(3.5));
+    expect(midCycle.bpmChanged).toBe(false);
+    expect(midCycle.tempoDirection).toBe('held');
+    expect(midCycle.inBreather).toBe(true);
+    expect(midCycle.currentBpm).toBe(85);
+
+    // Cycle 2 boundary (beat 4.0): dip applies (85 - 10 = 75 -> floored at startingBpm 80), phase continuous
+    const tBeat4 = engine.clock.getTimeForBeat(4);
+    const beatBeforeDip = engine.clock.getBeatPosition(tBeat4 + 0.001);
+    const dipTick = engine.update(tBeat4 + 0.001);
+    expect(dipTick.bpmChanged).toBe(true);
+    expect(dipTick.tempoDirection).toBe('eased');
+    expect(dipTick.inBreather).toBe(true);
+    expect(dipTick.currentBpm).toBe(80);
+    expect(engine.clock.getBeatPosition(tBeat4 + 0.001)).toBeCloseTo(
+      beatBeforeDip,
+      6,
+    );
+
+    // Cycles 2, 3, 4, 5 (beats 4..11.99, 4 cycles = 8 beats): held steady at 80 BPM
+    for (const beat of [6, 8, 10]) {
+      const t = engine.clock.getTimeForBeat(beat) + 0.001;
+      const holdTick = engine.update(t);
+      expect(holdTick.bpmChanged).toBe(false);
+      expect(holdTick.tempoDirection).toBe('held');
+      expect(holdTick.inBreather).toBe(true);
+      expect(holdTick.currentBpm).toBe(80);
+    }
+
+    // Cycle 6 boundary (beat 12.0): breather finishes without catch-up jump
+    const endTick = engine.update(engine.clock.getTimeForBeat(12) + 0.001);
+    expect(endTick.inBreather).toBe(false);
+    expect(endTick.bpmChanged).toBe(false);
+    expect(endTick.currentBpm).toBe(80);
+
+    // Beat 14.0 (one interval after breather end): resumes smoothly by +5 BPM (80 -> 85, not a catch-up jump)
+    const resumeTick = engine.update(engine.clock.getTimeForBeat(14) + 0.001);
+    expect(resumeTick.bpmChanged).toBe(true);
+    expect(resumeTick.tempoDirection).toBe('increased');
+    expect(resumeTick.currentBpm).toBe(85);
+  });
+
+  it('clears active breather hold and re-anchors speed-up tracking on manual setBpm', () => {
+    const engine = new RhythmGameEngine({
+      random: () => 0.05, // always green
+      tuning: {
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 60,
+        autoSpeedUpEnabled: true,
+        startingBpm: 80,
+        bpmIncreaseAmount: 5,
+        bpmIncreaseInterval: 4,
+        bpmIncreaseUnit: 'beats',
+        maxBpm: 160,
+        unlockReliefBpm: 10,
+        unlockBreatherCycles: 6,
+      },
+    });
+
+    engine.start(0);
+    engine.update(engine.clock.getTimeForBeat(0.5));
+    engine.judgePress(engine.clock.getTimeForBeat(1));
+    engine.update(engine.clock.getTimeForBeat(2.5));
+    const unlockHit = engine.judgePress(engine.clock.getTimeForBeat(3));
+    expect(unlockHit.unlockedStep?.step).toBe(2);
+
+    // Confirm breather is active
+    const beforeManual = engine.update(engine.clock.getTimeForBeat(3.5));
+    expect(beforeManual.inBreather).toBe(true);
+
+    // Player drags BPM slider to 92 BPM at beat 3.6
+    const tManual = engine.clock.getTimeForBeat(3.6);
+    expect(engine.setBpm(92, tManual)).toBe(92);
+
+    // At cycle 2 boundary (beat 4.0): breather was cleared, no dip happens, and speed-up ramps from 92 -> 97
+    const afterManual = engine.update(engine.clock.getTimeForBeat(4) + 0.001);
+    expect(afterManual.inBreather).toBe(false);
+    expect(afterManual.tempoDirection).toBe('increased');
+    expect(afterManual.currentBpm).toBe(97);
+  });
+
+  it('keeps Step 6 entry at or below 135 BPM, dips on unlocks, and never hits 160 BPM before Step 8 practice completes across 80%, 90%, and 100% accuracy', () => {
+    const runDeterministicSim = (accuracy: number, seed: number) => {
+      const rng = createMulberry32(seed);
+      const engine = new RhythmGameEngine({
+        random: rng,
+        tuning: {
+          startingStreak: 100,
+          maxStreak: 200,
+          missedGreenPenalty: 0,
+          redHitPenalty: 0,
+        },
+      });
+      engine.start(0);
+
+      let step6EntryBpm: number | null = null;
+      let step6DipBpm: number | null = null;
+      let hit160BeforeStep8PracticeDone = false;
+      let reachedUncapped160 = false;
+      let sawStep6Unlock = false;
+
+      for (let cycle = 0; cycle < 400; cycle += 1) {
+        const jumpTime = engine.clock.getTimeForBeat(cycle * 2) + 0.001;
+        const jumpTick = engine.update(jumpTime);
+        if (
+          sawStep6Unlock &&
+          step6DipBpm === null &&
+          jumpTick.tempoDirection === 'eased'
+        ) {
+          step6DipBpm = jumpTick.currentBpm;
+        }
+        if (jumpTick.stepBpmCeiling !== null && jumpTick.currentBpm >= 160) {
+          hit160BeforeStep8PracticeDone = true;
+        }
+        if (jumpTick.stepBpmCeiling === null && jumpTick.currentBpm >= 160) {
+          reachedUncapped160 = true;
+          break;
+        }
+
+        const visual = engine.getVisualState(jumpTime);
+        const landTime = engine.clock.getTimeForBeat(cycle * 2 + 1);
+        const actsCorrectly = rng() < accuracy;
+
+        if (visual.boxColor === 'green' && actsCorrectly) {
+          const bpmBefore = engine.getBpm();
+          const res = engine.judgePress(landTime);
+          if (res.unlockedStep?.step === 6) {
+            step6EntryBpm = bpmBefore;
+            sawStep6Unlock = true;
+          }
+        } else if (visual.boxColor === 'red' && !actsCorrectly) {
+          engine.judgePress(landTime);
+        }
+
+        const resolveTime = landTime + 0.14;
+        const bpmBeforeResolve = engine.getBpm();
+        const resolveTick = engine.update(resolveTime);
+        if (resolveTick.unlockedStep?.step === 6) {
+          step6EntryBpm = bpmBeforeResolve;
+          sawStep6Unlock = true;
+        }
+      }
+
+      return {
+        step6EntryBpm,
+        step6DipBpm,
+        hit160BeforeStep8PracticeDone,
+        reachedUncapped160,
+      };
+    };
+
+    for (const accuracy of [0.8, 0.9, 1.0]) {
+      const results = Array.from({ length: 10 }, (_, idx) =>
+        runDeterministicSim(
+          accuracy,
+          1000 + Math.round(accuracy * 100) * 100 + idx,
+        ),
+      );
+      const step6Entries = results
+        .map((r) => r.step6EntryBpm)
+        .filter((v): v is number => v !== null);
+      expect(step6Entries.length).toBe(results.length);
+      const avgStep6 =
+        step6Entries.reduce((sum, v) => sum + v, 0) / step6Entries.length;
+      expect(avgStep6).toBeLessThanOrEqual(135);
+      for (const r of results) {
+        expect(r.step6DipBpm).not.toBeNull();
+        expect(r.step6DipBpm as number).toBeLessThan(r.step6EntryBpm as number);
+        expect(r.hit160BeforeStep8PracticeDone).toBe(false);
+        expect(r.reachedUncapped160).toBe(true);
+      }
+    }
+  });
+});
+
 describe('Behavior step spotlight practice gating', () => {
   it('gates Step 6 on 3 avoided Person -> PEE beats, schedules breather-spaced spotlights without distorting probabilities, and turns off spotlighting once practice completes', () => {
     let rngValue = 0.0;
@@ -463,6 +752,7 @@ describe('Behavior step spotlight practice gating', () => {
     });
 
     engine.start(0);
+
     let cycle = 0;
     const playCycle = (pressOnRed = false) => {
       const vis = engine.getVisualState(cycle + 0.25);

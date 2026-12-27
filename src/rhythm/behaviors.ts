@@ -31,6 +31,8 @@ interface ProgressionStepBase {
   readonly trigger: TriggerType;
   /** Trigger whose mastery (>= threshold) unlocks this step, or null for Step 1. */
   readonly masteryTrigger: TriggerType | null;
+  /** Step-scoped BPM ceiling applied while this step is active in progressive mode. */
+  readonly bpmCeiling: number;
 }
 
 export type ProgressionStep =
@@ -47,14 +49,14 @@ export type ProgressionStep =
 
 /**
  * Gentle 8-step "one new thing at a time" progression when Progressive Triggers is On:
- * 1. Start: Tree (sniff, bark)
- * 2. Unlock Other Dog (sniff, bark)
- * 3. Unlock Tree + pee (good)
- * 4. Unlock Other Dog + wag (good)
- * 5. Unlock Person (wag, bark)
- * 6. Unlock Person + pee (bad — rule flip)
- * 7. Unlock Squirrel (sniff, bark)
- * 8. Unlock Squirrel + zoomies (bad)
+ * 1. Start: Tree (sniff, bark) — cap 95 BPM
+ * 2. Unlock Other Dog (sniff, bark) — cap 105 BPM
+ * 3. Unlock Tree + pee (good) — cap 115 BPM
+ * 4. Unlock Other Dog + wag (good) — cap 120 BPM
+ * 5. Unlock Person (wag, bark) — cap 125 BPM
+ * 6. Unlock Person + pee (bad — rule flip) — cap 135 BPM
+ * 7. Unlock Squirrel (sniff, bark) — cap 145 BPM
+ * 8. Unlock Squirrel + zoomies (bad) — cap 150 BPM during practice, then maxBpm
  */
 export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
   {
@@ -63,6 +65,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'tree',
     behaviors: ['sniff', 'bark'],
     masteryTrigger: null,
+    bpmCeiling: 95,
   },
   {
     step: 2,
@@ -70,6 +73,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'other_dog',
     behaviors: ['sniff', 'bark'],
     masteryTrigger: 'tree',
+    bpmCeiling: 105,
   },
   {
     step: 3,
@@ -77,6 +81,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'tree',
     behaviors: ['pee'],
     masteryTrigger: 'other_dog',
+    bpmCeiling: 115,
   },
   {
     step: 4,
@@ -84,6 +89,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'other_dog',
     behaviors: ['wag'],
     masteryTrigger: 'tree',
+    bpmCeiling: 120,
   },
   {
     step: 5,
@@ -91,6 +97,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'person',
     behaviors: ['wag', 'bark'],
     masteryTrigger: 'other_dog',
+    bpmCeiling: 125,
   },
   {
     step: 6,
@@ -98,6 +105,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'person',
     behaviors: ['pee'],
     masteryTrigger: 'person',
+    bpmCeiling: 135,
   },
   {
     step: 7,
@@ -105,6 +113,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'squirrel',
     behaviors: ['sniff', 'bark'],
     masteryTrigger: 'person',
+    bpmCeiling: 145,
   },
   {
     step: 8,
@@ -112,6 +121,7 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
     trigger: 'squirrel',
     behaviors: ['zoomies'],
     masteryTrigger: 'squirrel',
+    bpmCeiling: 150,
   },
 ] as const;
 
