@@ -1,9 +1,19 @@
+import {
+  BEHAVIOR_LABELS,
+  formatLockedTriggerLabel,
+  formatNextUnlockLabel,
+  TRIGGER_LABELS,
+  TRIGGERS,
+  type TriggerType,
+} from '../rhythm/behaviors';
 import type { DeathReason } from '../rhythm/gameEngine';
 import type {
   BpmBandStats,
+  BrainContextSnapshot,
   CompletedRunRecord,
   TelemetryExportPayload,
   TelemetrySnapshot,
+  TriggerTelemetrySnapshot,
 } from '../rhythm/telemetry';
 import type { GameTuningConfig } from '../rhythm/tuning';
 import { getRequiredElement } from './dom';
@@ -158,6 +168,93 @@ function renderBpmBands(
   tbody.replaceChildren(fragment);
 }
 
+function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
+  if (!brainContext.progressiveTriggersEnabled) {
+    return `All ${brainContext.totalSteps} steps active (Progressive Off)`;
+  }
+  const stepText = `Step ${brainContext.unlockedStepCount}/${brainContext.totalSteps}`;
+  const next = brainContext.nextUnlockStep;
+  if (!next) {
+    return `${stepText} · All unlocked`;
+  }
+  const nextLabel = formatNextUnlockLabel(next);
+  if (
+    brainContext.stepPracticeRequired > 0 &&
+    brainContext.stepPracticeCount < brainContext.stepPracticeRequired
+  ) {
+    return `${stepText} · Practice ${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
+  }
+  return `${stepText} · Next: ${nextLabel}`;
+}
+
+function renderTriggerBreakdown(
+  container: HTMLDivElement,
+  triggers: Record<TriggerType, TriggerTelemetrySnapshot>,
+  thresholdPct: number,
+): void {
+  const fragment = document.createDocumentFragment();
+  for (const trigger of TRIGGERS) {
+    const info = triggers[trigger];
+    const greenPct = Math.round(info.greenProbability * 100);
+    const redPct = 100 - greenPct;
+
+    const card = document.createElement('div');
+    card.className = info.unlocked
+      ? 'tel-trigger-card'
+      : 'tel-trigger-card is-locked';
+
+    const head = document.createElement('div');
+    head.className = 'tel-trigger-head';
+
+    const name = document.createElement('span');
+    name.className = 'tel-trigger-name';
+    name.textContent = TRIGGER_LABELS[trigger];
+
+    if (info.unlocked) {
+      const unlockedBehaviorCount = info.behaviors.filter(
+        (b) => b.unlocked,
+      ).length;
+      const prob = document.createElement('span');
+      prob.className = 'tel-trigger-prob';
+      prob.textContent = `G ${greenPct}% / R ${redPct}% · ${unlockedBehaviorCount}/${info.behaviors.length} (${info.spawnedCount}x)`;
+      head.append(name, prob);
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'tel-lock-badge';
+      badge.textContent = formatLockedTriggerLabel(trigger, thresholdPct);
+      head.append(name, badge);
+    }
+
+    const bar = document.createElement('div');
+    bar.className = info.unlocked ? 'tel-split-bar' : 'tel-split-bar is-locked';
+    if (info.unlocked) {
+      const fill = document.createElement('div');
+      fill.className = 'tel-split-bar-green';
+      fill.style.width = `${greenPct}%`;
+      bar.appendChild(fill);
+    }
+
+    const chips = document.createElement('div');
+    chips.className = 'tel-trigger-behaviors';
+    for (const entry of info.behaviors) {
+      const chip = document.createElement('span');
+      if (entry.unlocked) {
+        chip.className = `tel-behavior-chip ${entry.color === 'green' ? 'is-green' : 'is-red'}`;
+        const pct = Math.round(entry.probability * 100);
+        chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} ${pct}%`;
+      } else {
+        chip.className = 'tel-behavior-chip is-locked';
+        chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} LOCKED`;
+      }
+      chips.appendChild(chip);
+    }
+
+    card.append(head, bar, chips);
+    fragment.appendChild(card);
+  }
+  container.replaceChildren(fragment);
+}
+
 function renderRunHistory(
   listEl: HTMLDivElement,
   countEl: HTMLSpanElement,
@@ -297,6 +394,11 @@ export function initTelemetryPanel(
   const brainSpawnBar = getRequiredElement<HTMLDivElement>(
     'tel-brain-spawn-bar',
   );
+  const brainUnlockSummaryEl = getRequiredElement<HTMLSpanElement>(
+    'tel-brain-unlock-summary',
+  );
+  const brainTriggersEl =
+    getRequiredElement<HTMLDivElement>('tel-brain-triggers');
 
   // Run history
   const historyCountEl =
@@ -376,6 +478,12 @@ export function initTelemetryPanel(
       brainSpawnText.textContent = 'No boxes spawned yet';
       brainSpawnBar.style.width = '50%';
     }
+    brainUnlockSummaryEl.textContent = formatUnlockSummary(brainContext);
+    renderTriggerBreakdown(
+      brainTriggersEl,
+      brainContext.triggers,
+      Math.round(brainContext.triggerUnlockThreshold * 100),
+    );
 
     // Run History (only rebuild DOM when history changes)
     const latestRunId = history[0]?.id ?? null;

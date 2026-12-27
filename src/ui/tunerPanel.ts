@@ -20,7 +20,7 @@ export interface TunerPanelController {
 
 type NumericTuningKey = Exclude<
   keyof GameTuningConfig,
-  'autoSpeedUpEnabled' | 'bpmIncreaseUnit'
+  'autoSpeedUpEnabled' | 'bpmIncreaseUnit' | 'progressiveTriggersEnabled'
 >;
 
 interface NumericBinding {
@@ -60,6 +60,9 @@ export function initTunerPanel(
   const toggleBtn = getRequiredElement<HTMLButtonElement>('tuner-toggle-btn');
   const closeBtn = getRequiredElement<HTMLButtonElement>('tuner-close-btn');
   const resetBtn = getRequiredElement<HTMLButtonElement>('tuner-reset-btn');
+  const progressiveTriggersCheckbox = getRequiredElement<HTMLInputElement>(
+    'tune-progressive-triggers',
+  );
   const autoSpeedUpCheckbox =
     getRequiredElement<HTMLInputElement>('tune-auto-speed-up');
   const unitBeatsBtn = getRequiredElement<HTMLButtonElement>('tune-unit-beats');
@@ -67,6 +70,15 @@ export function initTunerPanel(
     getRequiredElement<HTMLButtonElement>('tune-unit-seconds');
 
   const bindings: NumericBinding[] = [
+    {
+      key: 'triggerUnlockThresholdPct',
+      rangeEl: getRequiredElement<HTMLInputElement>(
+        'tune-unlock-threshold-range',
+      ),
+      numberEl: getRequiredElement<HTMLInputElement>(
+        'tune-unlock-threshold-num',
+      ),
+    },
     {
       key: 'startingBpm',
       rangeEl: getRequiredElement<HTMLInputElement>('tune-starting-bpm-range'),
@@ -155,6 +167,7 @@ export function initTunerPanel(
   };
 
   const syncFromTuning = (tuning: GameTuningConfig): void => {
+    progressiveTriggersCheckbox.checked = tuning.progressiveTriggersEnabled;
     autoSpeedUpCheckbox.checked = tuning.autoSpeedUpEnabled;
     unitBeatsBtn.classList.toggle(
       'is-active',
@@ -206,6 +219,14 @@ export function initTunerPanel(
   resetBtn.addEventListener('click', () => {
     resetBtn.blur();
     const updated = callbacks.onUpdate(DEFAULT_GAME_TUNING);
+    syncFromTuning(updated);
+  });
+
+  progressiveTriggersCheckbox.addEventListener('change', () => {
+    progressiveTriggersCheckbox.blur();
+    const updated = callbacks.onUpdate({
+      progressiveTriggersEnabled: progressiveTriggersCheckbox.checked,
+    });
     syncFromTuning(updated);
   });
 
