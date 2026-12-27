@@ -33,11 +33,17 @@ All five commands must exit with status `0`. When modifying `package.json` or `p
 npm audit --omit=dev --audit-level=high
 ```
 
+When modifying files under `.github/workflows/`, also run [actionlint](https://github.com/rhysd/actionlint) (with `shellcheck` installed on `PATH`) to match the workflow lint step in `.github/workflows/ci.yml`:
+
+```bash
+actionlint
+```
+
 See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
 
-This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting and formatting TypeScript, JavaScript, JSON, and CSS files (2-space indentation, single quotes in TS/JS, and semicolons). Markdown and HTML files are excluded from Biome checks.
+This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting and formatting TypeScript, JavaScript, JSON, and CSS files (2-space indentation, single quotes in TS/JS, and semicolons), and for linting HTML files. Markdown files and experimental HTML formatting remain excluded from Biome checks.
 
 ### Guardrails
 

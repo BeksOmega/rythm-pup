@@ -16,11 +16,6 @@
       "quoteStyle": "single"
     }
   },
-  "html": {
-    "linter": {
-      "enabled": false
-    }
-  },
   "markdown": {
     "formatter": {
       "enabled": false

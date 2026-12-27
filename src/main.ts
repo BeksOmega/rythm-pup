@@ -191,7 +191,7 @@ function formatJudgment(result: JudgmentResult): {
 }
 
 async function bootstrap(): Promise<void> {
-  const appContainer = getRequiredElement<HTMLDivElement>('app');
+  const appContainer = getRequiredElement<HTMLElement>('app');
   const toggleBtn = getRequiredElement<HTMLButtonElement>('toggle-btn');
   const resetBrainBtn =
     getRequiredElement<HTMLButtonElement>('reset-brain-btn');
