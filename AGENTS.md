@@ -21,7 +21,7 @@ Before opening or updating a pull request, run all checks executed by the `verif
 
 ```bash
 npm run check
-npm run unused-deps
+npm run knip
 npm run typecheck
 npm test
 npm run build

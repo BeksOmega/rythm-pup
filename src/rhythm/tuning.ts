@@ -2,7 +2,7 @@ import { clampBpm, DEFAULT_BPM } from './beatClock';
 
 export type BpmRampIntervalUnit = 'beats' | 'seconds';
 
-export interface BpmRampConfig {
+interface BpmRampConfig {
   /** Whether BPM automatically ramps up over time during a run. */
   autoSpeedUpEnabled: boolean;
   /** Starting BPM when a run begins or restarts. */
@@ -38,15 +38,15 @@ export interface StreakConfig {
 
 export type GameTuningConfig = BpmRampConfig & StreakConfig;
 
-export const MIN_BPM_INCREASE_AMOUNT = 1;
-export const MAX_BPM_INCREASE_AMOUNT = 30;
-export const MIN_BPM_INCREASE_INTERVAL = 2;
-export const MAX_BPM_INCREASE_INTERVAL = 64;
+const MIN_BPM_INCREASE_AMOUNT = 1;
+const MAX_BPM_INCREASE_AMOUNT = 30;
+const MIN_BPM_INCREASE_INTERVAL = 2;
+const MAX_BPM_INCREASE_INTERVAL = 64;
 
-export const MIN_MAX_STREAK = 10;
-export const MAX_MAX_STREAK = 200;
-export const MIN_STREAK_DELTA = 0;
-export const MAX_STREAK_DELTA = 50;
+const MIN_MAX_STREAK = 10;
+const MAX_MAX_STREAK = 200;
+const MIN_STREAK_DELTA = 0;
+const MAX_STREAK_DELTA = 50;
 
 export const DEFAULT_GAME_TUNING: Readonly<GameTuningConfig> = Object.freeze({
   autoSpeedUpEnabled: true,

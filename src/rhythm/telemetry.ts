@@ -3,19 +3,19 @@ import type { DeathReason, HitOutcome, RunStats } from './gameEngine';
 import type { GameTuningConfig } from './tuning';
 
 export const DANGER_ZONE_THRESHOLD = 0.25;
-export const RECOVERY_THRESHOLD = 0.5;
+const RECOVERY_THRESHOLD = 0.5;
 export const MAX_RUN_HISTORY = 10;
-export const TELEMETRY_HISTORY_STORAGE_KEY = 'rythm-pup:telemetry-history:v1';
+const TELEMETRY_HISTORY_STORAGE_KEY = 'rythm-pup:telemetry-history:v1';
 
 export type BpmBandId = 'lt80' | '80-99' | '100-119' | '120-139' | '140+';
 
-export interface BpmBandDefinition {
+interface BpmBandDefinition {
   id: BpmBandId;
   label: string;
   minBpm: number;
 }
 
-export const BPM_BAND_DEFINITIONS: readonly BpmBandDefinition[] = [
+const BPM_BAND_DEFINITIONS: readonly BpmBandDefinition[] = [
   { id: 'lt80', label: '<80', minBpm: 0 },
   { id: '80-99', label: '80–99', minBpm: 80 },
   { id: '100-119', label: '100–119', minBpm: 100 },
@@ -38,7 +38,7 @@ export interface BpmBandStats {
   totalBeats: number;
 }
 
-export interface ActionBreakdownSnapshot {
+interface ActionBreakdownSnapshot {
   greenHits: number;
   missedGreens: number;
   totalGreenBeats: number;
@@ -64,7 +64,7 @@ export interface TimingAccuracySnapshot {
   lastHitOffsetMs: number | null;
 }
 
-export interface StreakDynamicsSnapshot {
+interface StreakDynamicsSnapshot {
   dangerZoneTimeSec: number;
   trackedTimeSec: number;
   dangerZoneRatio: number;
@@ -74,7 +74,7 @@ export interface StreakDynamicsSnapshot {
   deathReason: DeathReason | null;
 }
 
-export interface BrainContextSnapshot {
+interface BrainContextSnapshot {
   greenProbability: number;
   redProbability: number;
   spawnedGreenCount: number;
