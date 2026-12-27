@@ -1,7 +1,6 @@
 import {
   type ActiveBoxColor,
   type BehaviorType,
-  type ProgressionStep,
   type ProgressionStepKind,
   TRIGGERS,
   type TriggerType,
@@ -111,17 +110,7 @@ export interface ProgressionUnlockEvent {
   threshold: number;
 }
 
-export interface BrainContextSnapshot {
-  greenProbability: number;
-  redProbability: number;
-  progressiveTriggersEnabled: boolean;
-  triggerUnlockThreshold: number;
-  unlockedStepCount: number;
-  totalSteps: number;
-  nextUnlockStep: ProgressionStep | null;
-  stepPracticeCount: number;
-  stepPracticeRequired: number;
-  unlockedTriggers: readonly TriggerType[];
+export interface BrainContextSnapshot extends Omit<CubeBrainState, 'triggers'> {
   unlockEvents: readonly ProgressionUnlockEvent[];
   spawnedGreenCount: number;
   spawnedRedCount: number;
@@ -551,16 +540,7 @@ export class RunTelemetryTracker {
         deathReason: this.deathReason,
       },
       brainContext: {
-        greenProbability: brainState.greenProbability,
-        redProbability: brainState.redProbability,
-        progressiveTriggersEnabled: brainState.progressiveTriggersEnabled,
-        triggerUnlockThreshold: brainState.triggerUnlockThreshold,
-        unlockedStepCount: brainState.unlockedStepCount,
-        totalSteps: brainState.totalSteps,
-        nextUnlockStep: brainState.nextUnlockStep,
-        stepPracticeCount: brainState.stepPracticeCount,
-        stepPracticeRequired: brainState.stepPracticeRequired,
-        unlockedTriggers: [...brainState.unlockedTriggers],
+        ...brainState,
         unlockEvents: this.unlockEvents.map((event) => ({
           ...event,
           behaviors: [...event.behaviors],

@@ -1,6 +1,7 @@
 import {
   BEHAVIOR_LABELS,
-  getUnlockPrerequisite,
+  formatLockedTriggerLabel,
+  formatNextUnlockLabel,
   TRIGGER_LABELS,
   TRIGGERS,
   type TriggerType,
@@ -176,10 +177,7 @@ function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
   if (!next) {
     return `${stepText} · All unlocked`;
   }
-  const nextLabel =
-    next.kind === 'trigger'
-      ? TRIGGER_LABELS[next.trigger]
-      : `${TRIGGER_LABELS[next.trigger]} → ${BEHAVIOR_LABELS[next.behaviors[0] ?? 'pee']}`;
+  const nextLabel = formatNextUnlockLabel(next);
   if (
     brainContext.stepPracticeRequired > 0 &&
     brainContext.stepPracticeCount < brainContext.stepPracticeRequired
@@ -221,12 +219,9 @@ function renderTriggerBreakdown(
       prob.textContent = `G ${greenPct}% / R ${redPct}% · ${unlockedBehaviorCount}/${info.behaviors.length} (${info.spawnedCount}x)`;
       head.append(name, prob);
     } else {
-      const prereq = getUnlockPrerequisite(trigger);
       const badge = document.createElement('span');
       badge.className = 'tel-lock-badge';
-      badge.textContent = prereq
-        ? `LOCKED · ${TRIGGER_LABELS[prereq]} ${thresholdPct}%`
-        : 'LOCKED';
+      badge.textContent = formatLockedTriggerLabel(trigger, thresholdPct);
       head.append(name, badge);
     }
 

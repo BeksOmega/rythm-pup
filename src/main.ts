@@ -4,8 +4,9 @@ import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
   BEHAVIOR_LABELS,
+  formatLockedTriggerLabel,
+  formatNextUnlockLabel,
   getBehaviorColor,
-  getUnlockPrerequisite,
   PROGRESSION_STEPS,
   type ProgressionStep,
   TRIGGER_LABELS,
@@ -224,7 +225,7 @@ async function bootstrap(): Promise<void> {
   const scoreValue = getRequiredElement<HTMLSpanElement>('score-value');
   const feedbackWrap = getRequiredElement<HTMLDivElement>('feedback-wrap');
   const feedbackBadge = getRequiredElement<HTMLDivElement>('feedback-badge');
-  const hudTop = document.querySelector<HTMLElement>('.hud-top');
+  const hudTop = getRequiredElement<HTMLElement>('hud-top');
   const hudBottom = getRequiredElement<HTMLElement>('hud-bottom');
 
   const gameOverOverlay =
@@ -623,7 +624,7 @@ async function bootstrap(): Promise<void> {
 
   const layoutStage = (width: number, height: number): void => {
     showCompactBrainDetail = width < 520;
-    const hudTopBottom = hudTop?.getBoundingClientRect().bottom ?? 0;
+    const hudTopBottom = hudTop.getBoundingClientRect().bottom;
     const beatIndicatorOffsetY = showCompactBrainDetail
       ? 24
       : BEAT_INDICATOR_OFFSET_Y;
@@ -796,7 +797,7 @@ async function bootstrap(): Promise<void> {
       unlockBannerTitle.textContent = `${triggerLabel}!`;
       unlockBannerSub.textContent = `Starts with ${starterList}`;
     } else {
-      const unlockedBehavior = step.behaviors[0] ?? 'pee';
+      const unlockedBehavior = step.behaviors[0];
       const behaviorLabel = BEHAVIOR_LABELS[unlockedBehavior];
       const behaviorColor = getBehaviorColor(step.trigger, unlockedBehavior);
       unlockBannerEyebrow.textContent = 'New Behavior Unlocked';
@@ -869,10 +870,7 @@ async function bootstrap(): Promise<void> {
         ? 'PUP BRAIN · ALL ACTIVE'
         : 'PUP BRAIN BY TRIGGER · ALL ACTIVE';
     } else if (nextStep) {
-      const nextTag =
-        nextStep.kind === 'trigger'
-          ? TRIGGER_LABELS[nextStep.trigger].toUpperCase()
-          : `${TRIGGER_LABELS[nextStep.trigger].toUpperCase()} + ${BEHAVIOR_LABELS[nextStep.behaviors[0] ?? 'pee']}`;
+      const nextTag = formatNextUnlockLabel(nextStep).toUpperCase();
       const showPractice =
         brainState.stepPracticeRequired > 0 &&
         brainState.stepPracticeCount < brainState.stepPracticeRequired;
@@ -920,10 +918,7 @@ async function bootstrap(): Promise<void> {
           .fill({ color: 0x1e293b, alpha: 0.9 })
           .stroke({ width: 1.1, color: 0x475569, alpha: 0.75 });
 
-        const prereq = getUnlockPrerequisite(trigger);
-        row.detailLabel.text = prereq
-          ? `LOCKED · ${TRIGGER_LABELS[prereq]} ${thresholdPct}%`
-          : 'LOCKED';
+        row.detailLabel.text = formatLockedTriggerLabel(trigger, thresholdPct);
         row.detailLabel.style.fill = 0x94a3b8;
         continue;
       }

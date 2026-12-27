@@ -338,12 +338,6 @@ export class RhythmGameEngine {
     ) {
       this.showcaseQueue = [];
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
-      if (
-        this.nextTrigger !== null &&
-        !this.brain.isTriggerUnlocked(this.nextTrigger)
-      ) {
-        this.nextTrigger = this.isRunning() ? this.brain.chooseTrigger() : null;
-      }
     }
 
     if (this.status === 'idle') {
@@ -526,10 +520,7 @@ export class RhythmGameEngine {
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
     const cycle = this.getOrCreateCycle(cycleIndex);
-    const upcomingShowcase = this.showcaseQueue[0];
-    if (upcomingShowcase) {
-      this.nextTrigger = upcomingShowcase.trigger;
-    } else if (
+    if (
       this.nextTrigger === null ||
       !this.brain.isTriggerUnlocked(this.nextTrigger)
     ) {

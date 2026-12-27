@@ -24,18 +24,26 @@ export const TRIGGERS: readonly TriggerType[] = [
 
 export type ProgressionStepKind = 'trigger' | 'behavior';
 
-export interface ProgressionStep {
+interface ProgressionStepBase {
   /** 1-based step number (1..8). */
   readonly step: number;
-  /** Whether this step introduces a new trigger (with 2 starter behaviors) or adds a single behavior to an already-unlocked trigger. */
-  readonly kind: ProgressionStepKind;
   /** Trigger introduced or expanded in this step. */
   readonly trigger: TriggerType;
-  /** Behavior(s) unlocked in this step (2 for a new trigger, 1 for a behavior unlock). */
-  readonly behaviors: readonly BehaviorType[];
   /** Trigger whose mastery (>= threshold) unlocks this step, or null for Step 1. */
   readonly masteryTrigger: TriggerType | null;
 }
+
+export type ProgressionStep =
+  | (ProgressionStepBase & {
+      readonly kind: 'trigger';
+      /** Starter behaviors unlocked alongside the new trigger. */
+      readonly behaviors: readonly BehaviorType[];
+    })
+  | (ProgressionStepBase & {
+      readonly kind: 'behavior';
+      /** Single behavior unlocked on an already-unlocked trigger. */
+      readonly behaviors: readonly [BehaviorType];
+    });
 
 /**
  * Gentle 8-step "one new thing at a time" progression when Progressive Triggers is On:
@@ -130,6 +138,22 @@ export const BEHAVIOR_LABELS: Record<BehaviorType, string> = {
   sniff: 'SNIFF',
   zoomies: 'ZOOMIES',
 };
+
+export function formatNextUnlockLabel(step: ProgressionStep): string {
+  return step.kind === 'trigger'
+    ? TRIGGER_LABELS[step.trigger]
+    : `${TRIGGER_LABELS[step.trigger]} → ${BEHAVIOR_LABELS[step.behaviors[0]]}`;
+}
+
+export function formatLockedTriggerLabel(
+  trigger: TriggerType,
+  thresholdPct: number,
+): string {
+  const prereq = getUnlockPrerequisite(trigger);
+  return prereq
+    ? `LOCKED · ${TRIGGER_LABELS[prereq]} ${thresholdPct}%`
+    : 'LOCKED';
+}
 
 /**
  * Context-dependent behavior table for each trigger.

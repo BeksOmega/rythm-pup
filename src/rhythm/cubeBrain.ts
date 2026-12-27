@@ -205,9 +205,6 @@ export class CubeBrain {
   }
 
   getUnlockedTriggers(): TriggerType[] {
-    if (!this.progressiveTriggersEnabled) {
-      return [...TRIGGERS];
-    }
     return TRIGGERS.filter((trigger) => this.isTriggerUnlocked(trigger));
   }
 
@@ -319,9 +316,7 @@ export class CubeBrain {
    * from the currently unlocked triggers.
    */
   chooseTrigger(): TriggerType {
-    const pool = this.progressiveTriggersEnabled
-      ? this.getUnlockedTriggers()
-      : TRIGGERS;
+    const pool = this.getUnlockedTriggers();
     const index = Math.min(
       pool.length - 1,
       Math.max(0, Math.floor(this.random() * pool.length)),
@@ -602,6 +597,13 @@ export class CubeBrain {
     return result;
   }
 
+  private hasMastered(trigger: TriggerType): boolean {
+    const green = roundProbability(
+      this.sumColorProbability(trigger, this.probabilities[trigger], 'green'),
+    );
+    return green + THRESHOLD_EPSILON >= this.triggerUnlockThreshold;
+  }
+
   private computeUnlockedStepCountFromMastery(): number {
     let count = 1;
     while (count < PROGRESSION_STEPS.length) {
@@ -609,14 +611,7 @@ export class CubeBrain {
       if (!nextStep?.masteryTrigger) {
         break;
       }
-      const prereqGreen = roundProbability(
-        this.sumColorProbability(
-          nextStep.masteryTrigger,
-          this.probabilities[nextStep.masteryTrigger],
-          'green',
-        ),
-      );
-      if (prereqGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
+      if (this.hasMastered(nextStep.masteryTrigger)) {
         count += 1;
       } else {
         break;
@@ -668,14 +663,7 @@ export class CubeBrain {
     ) {
       return null;
     }
-    const prereqGreen = roundProbability(
-      this.sumColorProbability(
-        nextStep.masteryTrigger,
-        this.probabilities[nextStep.masteryTrigger],
-        'green',
-      ),
-    );
-    if (prereqGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
+    if (this.hasMastered(nextStep.masteryTrigger)) {
       this.unlockedStepCount += 1;
       this.stepPracticeCount = 0;
       this.pendingStepBehaviors.clear();
