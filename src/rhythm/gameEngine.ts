@@ -195,10 +195,6 @@ export class RhythmGameEngine {
     trigger: TriggerType;
     behavior: BehaviorType;
   }> = [];
-  private pendingSpotlight: {
-    trigger: TriggerType;
-    behavior: BehaviorType;
-  } | null = null;
   private nonSpotlightCyclesSinceTarget = 0;
   private score = 0;
   private runStartTimeSec = 0;
@@ -345,7 +341,6 @@ export class RhythmGameEngine {
       this.tuning.progressiveTriggersEnabled
     ) {
       this.showcaseQueue = [];
-      this.pendingSpotlight = null;
       this.nonSpotlightCyclesSinceTarget = 0;
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
     }
@@ -779,7 +774,6 @@ export class RhythmGameEngine {
 
   private clearShowcaseState(): void {
     this.showcaseQueue = [];
-    this.pendingSpotlight = null;
     this.nonSpotlightCyclesSinceTarget = 0;
     this.nextTrigger = null;
   }
@@ -802,7 +796,6 @@ export class RhythmGameEngine {
   }
 
   private enqueueShowcaseStep(step: ProgressionStep): void {
-    this.pendingSpotlight = null;
     this.nonSpotlightCyclesSinceTarget = 0;
     for (const behavior of step.behaviors) {
       this.showcaseQueue.push({
@@ -836,8 +829,6 @@ export class RhythmGameEngine {
     let color: ActiveBoxColor;
 
     const activeSpotlight = this.brain.getBehaviorSpotlightTarget();
-    const scheduledSpotlight = this.pendingSpotlight;
-    this.pendingSpotlight = null;
 
     const showcase = this.showcaseQueue.shift();
     if (showcase) {
@@ -845,13 +836,11 @@ export class RhythmGameEngine {
       behavior = showcase.behavior;
       color = getBehaviorColor(trigger, behavior);
     } else if (
-      scheduledSpotlight &&
       activeSpotlight &&
-      scheduledSpotlight.trigger === activeSpotlight.trigger &&
-      scheduledSpotlight.behavior === activeSpotlight.behavior
+      this.nonSpotlightCyclesSinceTarget >= BEHAVIOR_SPOTLIGHT_BREATHER_CYCLES
     ) {
-      trigger = scheduledSpotlight.trigger;
-      behavior = scheduledSpotlight.behavior;
+      trigger = activeSpotlight.trigger;
+      behavior = activeSpotlight.behavior;
       color = getBehaviorColor(trigger, behavior);
     } else {
       trigger =
@@ -882,7 +871,6 @@ export class RhythmGameEngine {
       activeSpotlight &&
       this.nonSpotlightCyclesSinceTarget >= BEHAVIOR_SPOTLIGHT_BREATHER_CYCLES
     ) {
-      this.pendingSpotlight = activeSpotlight;
       this.nextTrigger = activeSpotlight.trigger;
     } else {
       this.nextTrigger = this.brain.chooseTrigger();

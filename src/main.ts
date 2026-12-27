@@ -6,6 +6,7 @@ import {
   BEHAVIOR_LABELS,
   formatLockedTriggerLabel,
   formatNextUnlockLabel,
+  formatPracticeTarget,
   getBehaviorColor,
   PROGRESSION_STEPS,
   type ProgressionStep,
@@ -868,11 +869,7 @@ async function bootstrap(): Promise<void> {
         : 'PUP BRAIN BY TRIGGER · ALL ACTIVE';
     } else if (nextStep) {
       const nextTag = formatNextUnlockLabel(nextStep).toUpperCase();
-      const currentStep = PROGRESSION_STEPS[brainState.unlockedStepCount - 1];
-      const practiceLabel =
-        currentStep?.kind === 'behavior'
-          ? `PRACTICE ${BEHAVIOR_LABELS[currentStep.behaviors[0]]} ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired}`
-          : `PRACTICE ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired}`;
+      const practiceLabel = `PRACTICE ${formatPracticeTarget(brainState.unlockedStepCount)}${brainState.stepPracticeCount}/${brainState.stepPracticeRequired}`;
       const showPractice =
         brainState.stepPracticeRequired > 0 &&
         brainState.stepPracticeCount < brainState.stepPracticeRequired;

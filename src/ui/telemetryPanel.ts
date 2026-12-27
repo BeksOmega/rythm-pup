@@ -2,7 +2,7 @@ import {
   BEHAVIOR_LABELS,
   formatLockedTriggerLabel,
   formatNextUnlockLabel,
-  PROGRESSION_STEPS,
+  formatPracticeTarget,
   TRIGGER_LABELS,
   TRIGGERS,
   type TriggerType,
@@ -183,12 +183,7 @@ function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
     brainContext.stepPracticeRequired > 0 &&
     brainContext.stepPracticeCount < brainContext.stepPracticeRequired
   ) {
-    const currentStep = PROGRESSION_STEPS[brainContext.unlockedStepCount - 1];
-    const practiceTarget =
-      currentStep?.kind === 'behavior'
-        ? `${BEHAVIOR_LABELS[currentStep.behaviors[0]]} `
-        : '';
-    return `${stepText} · Practice ${practiceTarget}${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
+    return `${stepText} · Practice ${formatPracticeTarget(brainContext.unlockedStepCount)}${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
   }
   return `${stepText} · Next: ${nextLabel}`;
 }
