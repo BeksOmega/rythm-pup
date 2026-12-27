@@ -1,4 +1,5 @@
 <svg id="emoji" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+  <title>Bark</title>
   <g id="color">
     <!-- Dog head & neck in side profile (OpenMoji dog palette) -->
     <path fill="#f4aa41" d="M8,61 C9,50 11,42 12,35 C12.5,24 18,16 27,16 C33,16 37,19 39.5,23.5 L48.5,23.5 C51.5,23.5 53,26 52,29 L49,33 L39.5,35.5 L48,43.5 C49.5,45.5 48.5,48.5 46,49 L35.5,48.5 C34,53 33,57 32,61 Z"/>
