@@ -1,4 +1,5 @@
 import { BeatClock, DEFAULT_BPM } from './beatClock';
+import { getBehaviorColor } from './behaviors';
 import {
   type ActiveBoxColor,
   type BehaviorType,
@@ -186,6 +187,10 @@ export class RhythmGameEngine {
   private currentCycle: CycleState | null = null;
   private previousCycle: CycleState | null = null;
   private nextTrigger: TriggerType | null = null;
+  private showcaseQueue: Array<{
+    trigger: TriggerType;
+    behavior: BehaviorType;
+  }> = [];
   private score = 0;
   private runStartTimeSec = 0;
   private lastSpeedUpStep = 0;
@@ -258,7 +263,7 @@ export class RhythmGameEngine {
 
   resetBrain(): void {
     this.brain.reset();
-    this.nextTrigger = null;
+    this.clearShowcaseState();
   }
 
   getBpm(): number {
@@ -310,6 +315,7 @@ export class RhythmGameEngine {
       previous.progressiveTriggersEnabled !==
       this.tuning.progressiveTriggersEnabled
     ) {
+      this.showcaseQueue = [];
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
       if (
         this.nextTrigger !== null &&
@@ -325,12 +331,8 @@ export class RhythmGameEngine {
       const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
         this.tuning.triggerUnlockThresholdPct / 100,
       );
-      if (
-        newlyUnlocked.length > 0 &&
-        this.isRunning() &&
-        this.currentCycle !== null
-      ) {
-        this.nextTrigger = newlyUnlocked[0]?.trigger ?? this.nextTrigger;
+      if (newlyUnlocked.length > 0) {
+        this.enqueueShowcaseSteps(newlyUnlocked);
       }
       if (this.status === 'running' && atTimeSec !== undefined) {
         const beat = Math.max(0, this.clock.getBeatPosition(atTimeSec));
@@ -385,7 +387,7 @@ export class RhythmGameEngine {
     this.score = 0;
     this.currentCycle = null;
     this.previousCycle = null;
-    this.nextTrigger = null;
+    this.clearShowcaseState();
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
     this.telemetry = new RunTelemetryTracker(
@@ -407,7 +409,7 @@ export class RhythmGameEngine {
   stop(): void {
     this.clock.stop();
     this.clock.setBpm(this.tuning.startingBpm, 0);
-    this.nextTrigger = null;
+    this.clearShowcaseState();
     this.status = 'idle';
   }
 
@@ -526,7 +528,10 @@ export class RhythmGameEngine {
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
     const cycle = this.getOrCreateCycle(cycleIndex);
-    if (
+    const upcomingShowcase = this.peekValidShowcase();
+    if (upcomingShowcase) {
+      this.nextTrigger = upcomingShowcase.trigger;
+    } else if (
       this.nextTrigger === null ||
       !this.brain.isTriggerUnlocked(this.nextTrigger)
     ) {
@@ -576,7 +581,7 @@ export class RhythmGameEngine {
       cycle.judged = true;
       unlockedSteps = this.brain.reinforce(cycle.trigger, cycle.behavior);
       if (unlockedSteps.length > 0) {
-        this.nextTrigger = unlockedSteps[0]?.trigger ?? this.nextTrigger;
+        this.enqueueShowcaseSteps(unlockedSteps);
       }
       for (const unlocked of unlockedSteps) {
         this.telemetry.recordUnlock({
@@ -764,9 +769,70 @@ export class RhythmGameEngine {
       telemetry: this.getTelemetry(),
       tuning: this.getTuning(),
     });
-    this.nextTrigger = null;
+    this.clearShowcaseState();
     this.status = 'dead';
     this.clock.stop();
+  }
+
+  private clearShowcaseState(): void {
+    this.showcaseQueue = [];
+    this.nextTrigger = null;
+  }
+
+  private enqueueShowcaseSteps(steps: readonly ProgressionStep[]): void {
+    if (
+      !this.tuning.progressiveTriggersEnabled ||
+      !this.isRunning() ||
+      steps.length === 0
+    ) {
+      return;
+    }
+    for (const step of steps) {
+      for (const behavior of step.behaviors) {
+        this.showcaseQueue.push({
+          trigger: step.trigger,
+          behavior,
+        });
+      }
+    }
+    const nextQueued = this.peekValidShowcase();
+    if (nextQueued) {
+      this.nextTrigger = nextQueued.trigger;
+    }
+  }
+
+  private peekValidShowcase(): {
+    trigger: TriggerType;
+    behavior: BehaviorType;
+  } | null {
+    if (!this.tuning.progressiveTriggersEnabled) {
+      this.showcaseQueue = [];
+      return null;
+    }
+    while (this.showcaseQueue.length > 0) {
+      const head = this.showcaseQueue[0];
+      if (
+        head &&
+        this.brain.isTriggerUnlocked(head.trigger) &&
+        this.brain.isBehaviorUnlocked(head.trigger, head.behavior)
+      ) {
+        return head;
+      }
+      this.showcaseQueue.shift();
+    }
+    return null;
+  }
+
+  private dequeueValidShowcase(): {
+    trigger: TriggerType;
+    behavior: BehaviorType;
+  } | null {
+    const valid = this.peekValidShowcase();
+    if (!valid) {
+      return null;
+    }
+    this.showcaseQueue.shift();
+    return valid;
   }
 
   private findCycle(cycleIndex: number): CycleState | null {
@@ -784,18 +850,38 @@ export class RhythmGameEngine {
     if (existing) {
       return existing;
     }
-    const trigger =
-      this.nextTrigger !== null &&
-      this.brain.isTriggerUnlocked(this.nextTrigger)
-        ? this.nextTrigger
-        : this.brain.chooseTrigger();
-    const reaction = this.brain.chooseBehavior(trigger);
-    this.nextTrigger = this.brain.chooseTrigger();
+    let trigger: TriggerType;
+    let behavior: BehaviorType;
+    let color: ActiveBoxColor;
+
+    const showcase = this.dequeueValidShowcase();
+    if (showcase) {
+      trigger = showcase.trigger;
+      behavior = showcase.behavior;
+      color = getBehaviorColor(trigger, behavior);
+    } else {
+      trigger =
+        this.nextTrigger !== null &&
+        this.brain.isTriggerUnlocked(this.nextTrigger)
+          ? this.nextTrigger
+          : this.brain.chooseTrigger();
+      const reaction = this.brain.chooseBehavior(trigger);
+      behavior = reaction.behavior;
+      color = reaction.color;
+    }
+
+    const upcomingShowcase = this.peekValidShowcase();
+    this.nextTrigger = upcomingShowcase
+      ? upcomingShowcase.trigger
+      : this.brain.chooseTrigger();
+
+    this.brain.markBehaviorSeen(trigger, behavior);
+
     const next: CycleState = {
       index: cycleIndex,
       trigger,
-      behavior: reaction.behavior,
-      color: reaction.color,
+      behavior,
+      color,
       judged: false,
       resolved: false,
     };

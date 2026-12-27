@@ -359,6 +359,10 @@ describe('CubeBrain', () => {
     expect(sampleAllRolls('other_dog')).toEqual(new Set(['sniff', 'bark']));
     expect(sampleAllRolls('tree')).toEqual(new Set(['sniff', 'bark']));
 
+    // Mark Step 2's showcase behaviors (other_dog -> sniff & bark) as seen
+    brain.markBehaviorSeen('other_dog', 'sniff');
+    brain.markBehaviorSeen('other_dog', 'bark');
+
     // Permanence: even if Tree dips below 0.75 later, Other Dog stays unlocked
     brain.reinforce('tree', 'bark'); // 0.80 -> 0.62
     expect(brain.getTriggerState('tree').greenProbability).toBe(0.62);
@@ -391,11 +395,16 @@ describe('CubeBrain', () => {
     // Other Dog still has wag locked
     expect(sampleAllRolls('other_dog')).toEqual(new Set(['sniff', 'bark']));
 
-    // Hitting Other Dog again does NOT advance Step 4 (requires mastering Tree)
+    // Hitting Tree (even though Tree is already >= 0.75) CANNOT unlock Step 4 until Tree -> pee is seen
+    expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    expect(brain.getState().unlockedStepCount).toBe(3);
+
+    // Once Tree -> pee has been seen, hitting Other Dog still does NOT advance Step 4 (requires Tree)
+    brain.markBehaviorSeen('tree', 'pee');
     expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
     expect(brain.getState().unlockedStepCount).toBe(3);
 
-    // Good hit on Tree (already >= 0.75) -> Step 4 unlocks Other Dog + wag (good), no cascade to Step 5
+    // Good hit on Tree (already >= 0.75, and Step 3 seen) -> Step 4 unlocks Other Dog + wag (good)
     const step4 = brain.reinforce('tree', 'pee');
     expect(step4).toHaveLength(1);
     expect(step4[0]).toMatchObject({
@@ -409,6 +418,9 @@ describe('CubeBrain', () => {
       new Set(['wag', 'sniff', 'bark']),
     );
     expect(brain.getTriggerState('person').unlocked).toBe(false);
+
+    // Mark Step 4's showcase behavior (other_dog -> wag) as seen
+    brain.markBehaviorSeen('other_dog', 'wag');
 
     // Good hit on Other Dog (>= 0.75) -> Step 5 unlocks Person (wag & bark only, pee locked)
     const step5 = brain.reinforce('other_dog', 'wag');
@@ -426,6 +438,10 @@ describe('CubeBrain', () => {
     ]);
     expect(sampleAllRolls('person')).toEqual(new Set(['wag', 'bark']));
 
+    // Mark Step 5's showcase behaviors (person -> wag & bark) as seen
+    brain.markBehaviorSeen('person', 'wag');
+    brain.markBehaviorSeen('person', 'bark');
+
     // Master Person to >= 0.75 -> Step 6 unlocks Person + pee (bad — rule flip!)
     for (let i = 0; i < 4; i += 1) {
       expect(brain.reinforce('person', 'wag')).toEqual([]);
@@ -440,6 +456,9 @@ describe('CubeBrain', () => {
     });
     expect(sampleAllRolls('person')).toEqual(new Set(['wag', 'pee', 'bark']));
     expect(brain.getTriggerState('squirrel').unlocked).toBe(false);
+
+    // Mark Step 6's showcase behavior (person -> pee) as seen
+    brain.markBehaviorSeen('person', 'pee');
 
     // Good hit on Person (>= 0.75) -> Step 7 unlocks Squirrel (sniff & bark only, zoomies locked)
     const step7 = brain.reinforce('person', 'wag');
@@ -457,6 +476,10 @@ describe('CubeBrain', () => {
       'squirrel',
     ]);
     expect(sampleAllRolls('squirrel')).toEqual(new Set(['sniff', 'bark']));
+
+    // Mark Step 7's showcase behaviors (squirrel -> sniff & bark) as seen
+    brain.markBehaviorSeen('squirrel', 'sniff');
+    brain.markBehaviorSeen('squirrel', 'bark');
 
     // Master Squirrel to >= 0.75 -> Step 8 unlocks Squirrel + zoomies (bad)
     for (let i = 0; i < 4; i += 1) {
@@ -484,6 +507,56 @@ describe('CubeBrain', () => {
     expect(brain.getTriggerState('other_dog').unlocked).toBe(false);
     expect(brain.getTriggerState('person').unlocked).toBe(false);
     expect(brain.getTriggerState('squirrel').unlocked).toBe(false);
+  });
+
+  it('gates unlocking the next step until all newly unlocked behaviors of the current step have been seen', () => {
+    const brain = new CubeBrain({
+      greenReinforcementStep: 0.3,
+      triggerUnlockThreshold: 0.75,
+    });
+
+    // Single hit pushes Tree 0.50 -> 0.80 (>= 0.75), unlocking Step 2 (Other Dog: sniff & bark)
+    const step2 = brain.reinforce('tree', 'sniff');
+    expect(step2[0]?.step).toBe(2);
+
+    // Even if Other Dog immediately reaches 0.80 (>= 0.75), Step 3 is gated until both sniff & bark are seen
+    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.getTriggerState('other_dog').greenProbability).toBe(0.8);
+    expect(brain.getState().unlockedStepCount).toBe(2);
+
+    // Seeing only sniff is not enough; bark must also be seen
+    brain.markBehaviorSeen('other_dog', 'sniff');
+    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.getState().unlockedStepCount).toBe(2);
+
+    // Unrelated trigger/behavior does not satisfy Other Dog's bark
+    brain.markBehaviorSeen('tree', 'bark');
+    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.getState().unlockedStepCount).toBe(2);
+
+    // Once other_dog -> bark is seen, next good hit on Other Dog unlocks Step 3 (Tree -> pee)
+    brain.markBehaviorSeen('other_dog', 'bark');
+    const step3 = brain.reinforce('other_dog', 'sniff');
+    expect(step3[0]).toMatchObject({
+      step: 3,
+      kind: 'behavior',
+      trigger: 'tree',
+      behaviors: ['pee'],
+    });
+
+    // Tree is already >= 0.75 from Step 1, but Step 4 cannot unlock until tree -> pee is seen
+    expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    expect(brain.getState().unlockedStepCount).toBe(3);
+
+    // Once tree -> pee is seen, hitting Tree unlocks Step 4 cleanly
+    brain.markBehaviorSeen('tree', 'pee');
+    const step4 = brain.reinforce('tree', 'pee');
+    expect(step4[0]).toMatchObject({
+      step: 4,
+      kind: 'behavior',
+      trigger: 'other_dog',
+      behaviors: ['wag'],
+    });
   });
 
   it('handles toggling Progressive Triggers Off/On and dynamic threshold changes cleanly', () => {

@@ -531,16 +531,14 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
   });
 
-  it('progressively unlocks all 8 trigger and behavior steps one at a time, records telemetry unlock events, and resets on resetBrain/restart', () => {
-    // Always roll 0.1 for behavior (green) and 0.9 for trigger (latest unlocked trigger)
-    let call = 0;
+  it('progressively unlocks all 8 trigger and behavior steps one at a time with deterministic showcases, records telemetry unlock events, and resets on resetBrain/restart', () => {
+    // Showcase cycles consume 0 RNG calls for (trigger, behavior) and 1 call for nextTrigger when the queue empties;
+    // normal cycles consume 1 call for behavior + 1 call for nextTrigger.
+    // Roll 0.1 for behavior (green) and 0.9 for trigger (latest unlocked trigger) via a simple helper.
+    let rngValue = 0.1;
     const engine = new RhythmGameEngine({
       initialBpm: 120, // landing beats at 0.5s, 1.5s, 2.5s, ...
-      random: () => {
-        const isTriggerRoll = call % 2 === 0;
-        call += 1;
-        return isTriggerRoll ? 0.9 : 0.1;
-      },
+      random: () => rngValue,
       brainOptions: {
         greenReinforcementStep: 0.15,
       },
@@ -572,81 +570,164 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       behaviors: ['sniff', 'bark'],
     });
     expect(engine.getBrainState().unlockedStepCount).toBe(2);
+    expect(engine.getVisualState(1.75).nextTrigger).toBe('other_dog');
 
-    // Cycle 2: queued Other Dog -> sniff (green, since wag is still locked!), 0.50 -> 0.65
+    // Cycle 2 (Showcase 1): Other Dog -> sniff (green), nextTrigger stays other_dog for Showcase 2
+    expect(engine.getVisualState(2.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'sniff',
+      boxColor: 'green',
+      nextTrigger: 'other_dog',
+    });
     const hit2 = engine.judgePress(2.5);
     expect(hit2.trigger).toBe('other_dog');
     expect(hit2.behavior).toBe('sniff');
     expect(hit2.unlockedSteps).toEqual([]);
 
-    // Cycle 3: Other Dog 0.65 -> 0.80 (>= 0.75) -> Step 3 unlocks Tree + pee (good)!
-    const hit3 = engine.judgePress(3.5);
-    expect(hit3.trigger).toBe('other_dog');
-    expect(hit3.unlockedSteps).toHaveLength(1);
-    expect(hit3.unlockedSteps[0]).toMatchObject({
+    // Cycle 3 (Showcase 2): Other Dog -> bark (red) — avoid red beat; pre-roll nextTrigger = other_dog (0.9)
+    rngValue = 0.9;
+    expect(engine.getVisualState(3.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'bark',
+      boxColor: 'red',
+      nextTrigger: 'other_dog',
+    });
+    expect(engine.update(3.7).avoidedRedBeat).toBe(7);
+
+    // Cycle 4: Other Dog -> sniff (0.1 -> green, 0.65 -> 0.80 >= 0.75) -> Step 3 unlocks Tree + pee (good)!
+    rngValue = 0.1;
+    const hit4 = engine.judgePress(4.5);
+    expect(hit4.trigger).toBe('other_dog');
+    expect(hit4.unlockedSteps).toHaveLength(1);
+    expect(hit4.unlockedSteps[0]).toMatchObject({
       step: 3,
       kind: 'behavior',
       trigger: 'tree',
       behaviors: ['pee'],
     });
     expect(engine.getBrainState().unlockedStepCount).toBe(3);
+    expect(engine.getVisualState(4.75).nextTrigger).toBe('tree');
 
-    // Cycle 4: queued Tree (already at 0.80) -> good hit advances Step 4 (Other Dog + wag)!
-    const hit4 = engine.judgePress(4.5);
-    expect(hit4.trigger).toBe('tree');
-    expect(hit4.unlockedSteps[0]).toMatchObject({
+    // Cycle 5 (Showcase): Tree -> pee (good) spawns deterministically! Hitting it advances Step 4 (Other Dog + wag)
+    expect(engine.getVisualState(5.25)).toMatchObject({
+      trigger: 'tree',
+      behavior: 'pee',
+      boxColor: 'green',
+    });
+    const hit5 = engine.judgePress(5.5);
+    expect(hit5.trigger).toBe('tree');
+    expect(hit5.behavior).toBe('pee');
+    expect(hit5.unlockedSteps[0]).toMatchObject({
       step: 4,
       kind: 'behavior',
       trigger: 'other_dog',
       behaviors: ['wag'],
     });
+    expect(engine.getVisualState(5.75).nextTrigger).toBe('other_dog');
 
-    // Cycle 5: queued Other Dog (already at 0.80) -> good hit advances Step 5 (Person: wag, bark)!
-    const hit5 = engine.judgePress(5.5);
-    expect(hit5.trigger).toBe('other_dog');
-    expect(hit5.unlockedSteps[0]).toMatchObject({
+    // Cycle 6 (Showcase): Other Dog -> wag (good) spawns deterministically! Hitting it advances Step 5 (Person: wag, bark)
+    expect(engine.getVisualState(6.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'wag',
+      boxColor: 'green',
+    });
+    const hit6 = engine.judgePress(6.5);
+    expect(hit6.trigger).toBe('other_dog');
+    expect(hit6.behavior).toBe('wag');
+    expect(hit6.unlockedSteps[0]).toMatchObject({
       step: 5,
       kind: 'trigger',
       trigger: 'person',
       behaviors: ['wag', 'bark'],
     });
+    expect(engine.getVisualState(6.75).nextTrigger).toBe('person');
 
-    // Cycle 6: queued Person (0.50 -> 0.65, no unlock)
-    const hit6 = engine.judgePress(6.5);
-    expect(hit6.trigger).toBe('person');
-    expect(hit6.behavior).toBe('wag');
-    expect(hit6.unlockedSteps).toEqual([]);
-
-    // Cycle 7: Person (0.65 -> 0.80) -> Step 6 unlocks Person + pee (bad)!
+    // Cycle 7 (Showcase 1): Person -> wag (0.50 -> 0.65, no unlock)
+    expect(engine.getVisualState(7.25)).toMatchObject({
+      trigger: 'person',
+      behavior: 'wag',
+      boxColor: 'green',
+      nextTrigger: 'person',
+    });
     const hit7 = engine.judgePress(7.5);
     expect(hit7.trigger).toBe('person');
-    expect(hit7.unlockedSteps[0]).toMatchObject({
+    expect(hit7.behavior).toBe('wag');
+    expect(hit7.unlockedSteps).toEqual([]);
+
+    // Cycle 8 (Showcase 2): Person -> bark (red) — avoid red beat; pre-roll nextTrigger = person (0.9)
+    rngValue = 0.9;
+    expect(engine.getVisualState(8.25)).toMatchObject({
+      trigger: 'person',
+      behavior: 'bark',
+      boxColor: 'red',
+      nextTrigger: 'person',
+    });
+    expect(engine.update(8.7).avoidedRedBeat).toBe(17);
+
+    // Cycle 9: Person -> wag (0.1 -> green, 0.65 -> 0.80) -> Step 6 unlocks Person + pee (bad)!
+    rngValue = 0.1;
+    const hit9 = engine.judgePress(9.5);
+    expect(hit9.trigger).toBe('person');
+    expect(hit9.behavior).toBe('wag');
+    expect(hit9.unlockedSteps[0]).toMatchObject({
       step: 6,
       kind: 'behavior',
       trigger: 'person',
       behaviors: ['pee'],
     });
+    expect(engine.getVisualState(9.75).nextTrigger).toBe('person');
 
-    // Cycle 8: queued Person (0.80 -> 0.90) -> Step 7 unlocks Squirrel (sniff, bark)!
-    const hit8 = engine.judgePress(8.5);
-    expect(hit8.trigger).toBe('person');
-    expect(hit8.unlockedSteps[0]).toMatchObject({
+    // Cycle 10 (Showcase): Person -> pee (RED!) spawns deterministically — avoid red beat; pre-roll nextTrigger = person (0.9)
+    rngValue = 0.9;
+    expect(engine.getVisualState(10.25)).toMatchObject({
+      trigger: 'person',
+      behavior: 'pee',
+      boxColor: 'red',
+      nextTrigger: 'person',
+    });
+    expect(engine.update(10.7).avoidedRedBeat).toBe(21);
+
+    // Cycle 11: Person -> wag (0.1 -> green, already >= 0.75, Step 6 seen) -> Step 7 unlocks Squirrel (sniff, bark)!
+    rngValue = 0.1;
+    const hit11 = engine.judgePress(11.5);
+    expect(hit11.trigger).toBe('person');
+    expect(hit11.behavior).toBe('wag');
+    expect(hit11.unlockedSteps[0]).toMatchObject({
       step: 7,
       kind: 'trigger',
       trigger: 'squirrel',
       behaviors: ['sniff', 'bark'],
     });
+    expect(engine.getVisualState(11.75).nextTrigger).toBe('squirrel');
 
-    // Cycle 9: queued Squirrel (0.50 -> 0.65, no unlock)
-    const hit9 = engine.judgePress(9.5);
-    expect(hit9.trigger).toBe('squirrel');
-    expect(hit9.behavior).toBe('sniff');
-    expect(hit9.unlockedSteps).toEqual([]);
+    // Cycle 12 (Showcase 1): Squirrel -> sniff (0.50 -> 0.65, no unlock)
+    expect(engine.getVisualState(12.25)).toMatchObject({
+      trigger: 'squirrel',
+      behavior: 'sniff',
+      boxColor: 'green',
+      nextTrigger: 'squirrel',
+    });
+    const hit12 = engine.judgePress(12.5);
+    expect(hit12.trigger).toBe('squirrel');
+    expect(hit12.behavior).toBe('sniff');
+    expect(hit12.unlockedSteps).toEqual([]);
 
-    // Cycle 10: Squirrel (0.65 -> 0.80) -> Step 8 unlocks Squirrel + zoomies (bad)!
-    const hit10 = engine.judgePress(10.5);
-    expect(hit10.trigger).toBe('squirrel');
-    expect(hit10.unlockedSteps[0]).toMatchObject({
+    // Cycle 13 (Showcase 2): Squirrel -> bark (red) — avoid red beat; pre-roll nextTrigger = squirrel (0.9)
+    rngValue = 0.9;
+    expect(engine.getVisualState(13.25)).toMatchObject({
+      trigger: 'squirrel',
+      behavior: 'bark',
+      boxColor: 'red',
+      nextTrigger: 'squirrel',
+    });
+    expect(engine.update(13.7).avoidedRedBeat).toBe(27);
+
+    // Cycle 14: Squirrel -> sniff (0.1 -> green, 0.65 -> 0.80) -> Step 8 unlocks Squirrel + zoomies (bad)!
+    rngValue = 0.1;
+    const hit14 = engine.judgePress(14.5);
+    expect(hit14.trigger).toBe('squirrel');
+    expect(hit14.behavior).toBe('sniff');
+    expect(hit14.unlockedSteps[0]).toMatchObject({
       step: 8,
       kind: 'behavior',
       trigger: 'squirrel',
@@ -654,6 +735,14 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
     expect(engine.getBrainState().unlockedStepCount).toBe(8);
     expect(engine.getBrainState().nextUnlockStep).toBeNull();
+    expect(engine.getVisualState(14.75).nextTrigger).toBe('squirrel');
+
+    // Cycle 15 (Showcase): Squirrel -> zoomies (RED!) spawns deterministically
+    expect(engine.getVisualState(15.25)).toMatchObject({
+      trigger: 'squirrel',
+      behavior: 'zoomies',
+      boxColor: 'red',
+    });
 
     // Telemetry recorded all 7 unlock events (steps 2..8) with both trigger and behavior kinds
     const tel = engine.getTelemetry();
@@ -689,6 +778,149 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().unlockedStepCount).toBe(1);
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
     expect(engine.getTelemetry().brainContext.unlockEvents).toEqual([]);
+  });
+
+  it('deterministically showcases newly unlocked trigger & behavior steps regardless of RNG and gates next unlock until seen', () => {
+    // RNG defaults to 0.0 (which would normally pick tree -> sniff, never bark or pee!)
+    let rngValue = 0.0;
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => rngValue,
+      brainOptions: {
+        greenReinforcementStep: 0.3, // single good hit reaches 0.80 (>= 0.75)
+      },
+      tuning: {
+        autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 75,
+      },
+    });
+
+    engine.start(0);
+
+    // Cycle 0: Tree -> sniff (0.50 -> 0.80 >= 0.75) unlocks Step 2 (Other Dog: sniff & bark)
+    const hit0 = engine.judgePress(0.5);
+    expect(hit0.unlockedSteps[0]).toMatchObject({
+      step: 2,
+      kind: 'trigger',
+      trigger: 'other_dog',
+      behaviors: ['sniff', 'bark'],
+    });
+    expect(engine.getVisualState(0.75).nextTrigger).toBe('other_dog');
+
+    // Cycle 1 (Showcase 1): Other Dog -> sniff spawns despite RNG = 0.0; nextTrigger remains other_dog
+    expect(engine.getVisualState(1.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'sniff',
+      boxColor: 'green',
+      nextTrigger: 'other_dog',
+    });
+    // Hitting Other Dog -> sniff raises Other Dog to 0.80 (>= 0.75), but Step 3 is GATED because other_dog -> bark has not been seen yet!
+    const hit1 = engine.judgePress(1.5);
+    expect(hit1.brain.triggers.other_dog.greenProbability).toBe(0.8);
+    expect(hit1.unlockedSteps).toEqual([]);
+    expect(engine.getBrainState().unlockedStepCount).toBe(2);
+
+    // Cycle 2 (Showcase 2): Other Dog -> bark (red) spawns deterministically despite RNG = 0.0!
+    // Switch RNG to 0.9 right before Cycle 2 spawns so Cycle 3's pre-rolled trigger is other_dog
+    rngValue = 0.9;
+    expect(engine.getVisualState(2.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'bark',
+      boxColor: 'red',
+      nextTrigger: 'other_dog',
+    });
+    // Avoid red beat; Step 2 is now fully seen
+    expect(engine.update(2.7).avoidedRedBeat).toBe(5);
+
+    // Switch RNG back to 0.0 before Cycle 3 spawns so Other Dog picks sniff (green)
+    rngValue = 0.0;
+    expect(engine.getVisualState(3.25)).toMatchObject({
+      trigger: 'other_dog',
+      behavior: 'sniff',
+      boxColor: 'green',
+    });
+    // Hitting Other Dog (already >= 0.75, Step 2 seen) unlocks Step 3 (Tree -> pee)
+    const hit3 = engine.judgePress(3.5);
+    expect(hit3.unlockedSteps[0]).toMatchObject({
+      step: 3,
+      kind: 'behavior',
+      trigger: 'tree',
+      behaviors: ['pee'],
+    });
+    expect(engine.getVisualState(3.75).nextTrigger).toBe('tree');
+
+    // Cycle 4 (Behavior Showcase): Tree -> pee spawns deterministically even though RNG = 0.0 would roll sniff!
+    expect(engine.getVisualState(4.25)).toMatchObject({
+      trigger: 'tree',
+      behavior: 'pee',
+      boxColor: 'green',
+    });
+  });
+
+  it('clears pending showcase queue on Reset Brain, restart, Game Over, and toggling All Triggers mode', () => {
+    // RNG always 0.0 -> would pick tree -> sniff normally
+    const engine = new RhythmGameEngine({
+      initialBpm: 120,
+      random: () => 0.0,
+      brainOptions: {
+        greenReinforcementStep: 0.3,
+      },
+      tuning: {
+        autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 75,
+        startingStreak: 10,
+        deathThreshold: 0,
+        redHitPenalty: 30,
+      },
+    });
+
+    // 1. Reset Brain clears pending showcase queue
+    engine.start(0);
+    expect(engine.judgePress(0.5).unlockedSteps[0]?.step).toBe(2);
+    expect(engine.getVisualState(0.75).nextTrigger).toBe('other_dog');
+    engine.resetBrain();
+    expect(engine.getVisualState(0.8).nextTrigger).toBe('tree');
+    expect(engine.getVisualState(1.25)).toMatchObject({
+      trigger: 'tree',
+      behavior: 'sniff',
+    });
+
+    // 2. Toggling Progressive Triggers Off (All Triggers) clears pending showcase queue
+    engine.start(10);
+    expect(engine.judgePress(10.5).unlockedSteps[0]?.step).toBe(2);
+    expect(engine.getVisualState(10.75).nextTrigger).toBe('other_dog');
+    engine.updateTuning({ progressiveTriggersEnabled: false }, 10.8);
+    // Cycle 1 consumes already-previewed other_dog, but behavior is sampled normally (0.0 -> wag, NOT forced sniff)
+    // and Cycle 2 is NOT forced to other_dog -> bark!
+    const afterAllTriggers1 = engine.getVisualState(11.25);
+    expect(afterAllTriggers1.trigger).toBe('other_dog');
+    expect(afterAllTriggers1.behavior).toBe('wag');
+    const afterAllTriggers2 = engine.getVisualState(12.25);
+    expect(afterAllTriggers2.trigger).toBe('tree');
+    expect(afterAllTriggers2.behavior).toBe('sniff');
+
+    // 3. Restart (start) clears pending showcase queue
+    engine.updateTuning({ progressiveTriggersEnabled: true });
+    engine.start(20);
+    expect(engine.judgePress(20.5).unlockedSteps[0]?.step).toBe(2);
+    expect(engine.getVisualState(20.75).nextTrigger).toBe('other_dog');
+    engine.start(30);
+    expect(engine.getVisualState(30.25)).toMatchObject({
+      trigger: 'tree',
+      behavior: 'sniff',
+      nextTrigger: 'tree',
+    });
+
+    // 4. Game Over clears showcase state and hides nextTrigger
+    expect(engine.judgePress(30.5).unlockedSteps[0]?.step).toBe(2);
+    // Cycle 1 (Showcase 1: other_dog -> sniff) -> hit; Cycle 2 (Showcase 2: other_dog -> bark) -> press red -> death!
+    engine.judgePress(31.5);
+    const deathPress = engine.judgePress(32.5);
+    expect(deathPress.outcome).toBe('wrong-color');
+    expect(deathPress.justDied).toBe(true);
+    expect(engine.getVisualState(32.6).nextTrigger).toBeNull();
   });
 
   it('pre-rolls nextTrigger in VisualState and consumes it as the next cycle trigger while sampling behavior fresh', () => {

@@ -140,6 +140,7 @@ export class CubeBrain {
   private progressiveTriggersEnabled: boolean;
   private triggerUnlockThreshold: number;
   private unlockedStepCount: number;
+  private readonly pendingStepBehaviors = new Set<BehaviorType>();
 
   constructor(options: CubeBrainOptions = {}) {
     this.initialGreenProbability =
@@ -218,10 +219,28 @@ export class CubeBrain {
       return [];
     }
     this.progressiveTriggersEnabled = enabled;
+    this.pendingStepBehaviors.clear();
     if (enabled) {
       this.unlockedStepCount = this.computeUnlockedStepCountFromMastery();
     }
     return [];
+  }
+
+  /**
+   * Records that the player has seen the given `(trigger, behavior)` pair in a cycle,
+   * clearing it from the most recently unlocked step's showcase gate once observed.
+   */
+  markBehaviorSeen(trigger: TriggerType, behavior: BehaviorType): void {
+    if (
+      !this.progressiveTriggersEnabled ||
+      this.pendingStepBehaviors.size === 0
+    ) {
+      return;
+    }
+    const currentStep = PROGRESSION_STEPS[this.unlockedStepCount - 1];
+    if (currentStep?.trigger === trigger) {
+      this.pendingStepBehaviors.delete(behavior);
+    }
   }
 
   setTriggerUnlockThreshold(threshold: number): ProgressionStep[] {
@@ -467,6 +486,7 @@ export class CubeBrain {
         this.initialGreenProbability,
       );
     }
+    this.pendingStepBehaviors.clear();
     this.unlockedStepCount = this.computeUnlockedStepCountFromMastery();
   }
 
@@ -567,7 +587,10 @@ export class CubeBrain {
   }
 
   private evaluateNextUnlock(onlyForTrigger?: TriggerType): ProgressionStep[] {
-    if (!this.progressiveTriggersEnabled) {
+    if (
+      !this.progressiveTriggersEnabled ||
+      this.pendingStepBehaviors.size > 0
+    ) {
       return [];
     }
     const nextStep = PROGRESSION_STEPS[this.unlockedStepCount];
@@ -589,6 +612,10 @@ export class CubeBrain {
     );
     if (prereqGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
       this.unlockedStepCount += 1;
+      this.pendingStepBehaviors.clear();
+      for (const behavior of nextStep.behaviors) {
+        this.pendingStepBehaviors.add(behavior);
+      }
       return [nextStep];
     }
     return [];
