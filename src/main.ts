@@ -814,17 +814,14 @@ async function bootstrap(): Promise<void> {
 
     unlockBanner.dataset.trigger = step.trigger;
     // Restart entrance animation cleanly if triggered back-to-back
-    unlockBanner.hidden = true;
+    hideUnlockBanner();
     void unlockBanner.offsetWidth;
     unlockBanner.hidden = false;
-
-    if (unlockBannerTimeout !== null) {
-      window.clearTimeout(unlockBannerTimeout);
-    }
-    unlockBannerTimeout = window.setTimeout(() => {
-      unlockBanner.hidden = true;
-      unlockBannerTimeout = null;
-    }, UNLOCK_BANNER_DURATION_MS);
+    unlockBannerTimeout = window.setTimeout(
+      hideUnlockBanner,
+      UNLOCK_BANNER_DURATION_MS,
+    );
+    triggerBrainPulse('unlock', step.trigger, 1.15);
   };
 
   const triggerHitPulse = (color: number): void => {
@@ -1166,7 +1163,6 @@ async function bootstrap(): Promise<void> {
       const latestStep = PROGRESSION_STEPS[afterBrain.unlockedStepCount - 1];
       if (latestStep) {
         showUnlockBanner(latestStep);
-        triggerBrainPulse('unlock', latestStep.trigger, 1.15);
       }
     }
     if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
@@ -1340,7 +1336,6 @@ async function bootstrap(): Promise<void> {
 
     if (result.unlockedStep) {
       showUnlockBanner(result.unlockedStep);
-      triggerBrainPulse('unlock', result.unlockedStep.trigger, 1.15);
     }
 
     if (result.justDied) {
@@ -1455,7 +1450,6 @@ async function bootstrap(): Promise<void> {
 
     if (tick.unlockedStep) {
       showUnlockBanner(tick.unlockedStep);
-      triggerBrainPulse('unlock', tick.unlockedStep.trigger, 1.15);
     }
 
     if (tick.bpmChanged) {

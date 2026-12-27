@@ -320,16 +320,17 @@ export class RhythmGameEngine {
       const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
         this.tuning.triggerUnlockThresholdPct / 100,
       );
-      if (newlyUnlocked && this.tuning.progressiveTriggersEnabled) {
-        if (this.status === 'running' && atTimeSec !== undefined) {
-          this.handleUnlock(
-            newlyUnlocked,
-            Math.max(0, this.clock.getBeatPosition(atTimeSec)),
-            atTimeSec - this.runStartTimeSec,
-          );
-        } else {
-          this.enqueueShowcaseStep(newlyUnlocked);
-        }
+      if (
+        newlyUnlocked &&
+        this.tuning.progressiveTriggersEnabled &&
+        this.isRunning() &&
+        atTimeSec !== undefined
+      ) {
+        this.handleUnlock(
+          newlyUnlocked,
+          Math.max(0, this.clock.getBeatPosition(atTimeSec)),
+          atTimeSec - this.runStartTimeSec,
+        );
       }
     }
     if (
@@ -794,9 +795,6 @@ export class RhythmGameEngine {
   }
 
   private enqueueShowcaseStep(step: ProgressionStep): void {
-    if (!this.tuning.progressiveTriggersEnabled || !this.isRunning()) {
-      return;
-    }
     for (const behavior of step.behaviors) {
       this.showcaseQueue.push({
         trigger: step.trigger,
