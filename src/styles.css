@@ -521,11 +521,6 @@ body {
   border-radius: 5px;
 }
 
-.text-green {
-  color: var(--green);
-  font-weight: 700;
-}
-
 /* Collapsible Side Telemetry Drawer */
 .telemetry-panel {
   position: fixed;

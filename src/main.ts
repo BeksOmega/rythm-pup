@@ -38,8 +38,6 @@ const FONT_FAMILY =
 const BOX_SIZE = 96;
 const BOX_RADIUS = 14;
 const CUBE_ICON_SIZE = 66;
-const NEXT_BADGE_WIDTH = 104;
-const NEXT_BADGE_HEIGHT = 32;
 const NEXT_PICTURE_WIDTH = 52;
 const NEXT_PICTURE_HEIGHT = 44;
 const NEXT_BADGE_RADIUS = 10;
@@ -66,38 +64,19 @@ const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
 
 const TRIGGER_COLORS: Record<
   TriggerType | 'idle',
-  { fill: number; stroke: number; accent: number }
+  { fill: number; stroke: number }
 > = {
-  idle: { fill: 0x334155, stroke: 0x64748b, accent: 0x94a3b8 },
-  tree: { fill: 0xb45309, stroke: 0xfcd34d, accent: 0xf59e0b },
-  other_dog: { fill: 0xbe185d, stroke: 0xf9a8d4, accent: 0xf472b6 },
-  person: { fill: 0x0284c7, stroke: 0x7dd3fc, accent: 0x38bdf8 },
-  squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd, accent: 0xa78bfa },
+  idle: { fill: 0x334155, stroke: 0x64748b },
+  tree: { fill: 0xb45309, stroke: 0xfcd34d },
+  other_dog: { fill: 0xbe185d, stroke: 0xf9a8d4 },
+  person: { fill: 0x0284c7, stroke: 0x7dd3fc },
+  squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd },
 };
 
 type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost';
 
-type DisplayMode = 'colors' | 'words' | 'pictures';
-
-const DISPLAY_MODES: readonly DisplayMode[] = [
-  'colors',
-  'words',
-  'pictures',
-] as const;
-
-const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = {
-  colors: 'Colors',
-  words: 'Words',
-  pictures: 'Pictures',
-};
-
-const START_FEEDBACK_BY_MODE: Record<DisplayMode, string> = {
-  colors: 'Watch the trigger — hit Space on GREEN pup reactions!',
-  words:
-    'Watch the trigger — read the pup reaction and hit Space on good ones!',
-  pictures:
-    'Watch the pictures — hit Space when the pup reaction fits the trigger!',
-};
+const START_FEEDBACK =
+  'Watch the pictures — hit Space when the pup reaction fits the trigger!';
 
 interface HitPulse {
   active: boolean;
@@ -146,9 +125,9 @@ function formatSignedDelta(delta: number): string {
 function formatDeathReason(reason: DeathReason | null): string {
   switch (reason) {
     case 'missed-green':
-      return 'Missed a good (green) reaction — streak depleted';
+      return 'Missed a good reaction — streak depleted';
     case 'wrong-color':
-      return 'Pressed on a bad (red) reaction — streak depleted';
+      return 'Pressed on a bad reaction — streak depleted';
     case 'off-beat':
       return 'Off-beat press — streak depleted';
     case 'tuned':
@@ -196,9 +175,6 @@ async function bootstrap(): Promise<void> {
   const toggleBtn = getRequiredElement<HTMLButtonElement>('toggle-btn');
   const resetBrainBtn =
     getRequiredElement<HTMLButtonElement>('reset-brain-btn');
-  const displayModeToggleBtn = getRequiredElement<HTMLButtonElement>(
-    'display-mode-toggle-btn',
-  );
   const progressiveTriggersToggleBtn = getRequiredElement<HTMLButtonElement>(
     'progressive-triggers-toggle-btn',
   );
@@ -213,8 +189,6 @@ async function bootstrap(): Promise<void> {
   );
   const unlockBannerSub =
     getRequiredElement<HTMLSpanElement>('unlock-banner-sub');
-  const instructionsCue =
-    getRequiredElement<HTMLSpanElement>('instructions-cue');
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
   const bpmValue = getRequiredElement<HTMLSpanElement>('bpm-value');
   const hudBpmCard = getRequiredElement<HTMLDivElement>('hud-bpm-card');
@@ -313,8 +287,6 @@ async function bootstrap(): Promise<void> {
     fill: 0xf8fafc,
     letterSpacing: 0.8,
   });
-  triggerNameLabel.style.align = 'center';
-  triggerNameLabel.style.lineHeight = 16;
   triggerNameLabel.position.set(0, -BOX_SIZE / 2);
   const triggerIconSprite = new Sprite(iconTextures.triggers.person);
   triggerIconSprite.anchor.set(0.5);
@@ -337,22 +309,16 @@ async function bootstrap(): Promise<void> {
     fill: 0x94a3b8,
     letterSpacing: 1.4,
   });
-  const nextTriggerNameLabel = createLabel('', {
-    fontSize: 11,
-    fontWeight: '800',
-    fill: 0xf8fafc,
-    letterSpacing: 0.9,
-  });
+  nextTriggerEyebrowLabel.position.set(0, -NEXT_PICTURE_HEIGHT - 11);
   const nextTriggerIconSprite = new Sprite(iconTextures.triggers.tree);
   nextTriggerIconSprite.anchor.set(0.5);
+  nextTriggerIconSprite.position.set(0, -NEXT_PICTURE_HEIGHT / 2);
   nextTriggerIconSprite.width = NEXT_ICON_SIZE;
   nextTriggerIconSprite.height = NEXT_ICON_SIZE;
-  nextTriggerIconSprite.visible = false;
   nextTriggerContainer.visible = false;
   nextTriggerContainer.addChild(
     nextTriggerBoxGraphics,
     nextTriggerEyebrowLabel,
-    nextTriggerNameLabel,
     nextTriggerIconSprite,
   );
 
@@ -367,6 +333,10 @@ async function bootstrap(): Promise<void> {
   // Pup Cube (right)
   const pupContainer = new Container();
   const boxGraphics = new Graphics();
+  boxGraphics
+    .roundRect(-BOX_SIZE / 2, -BOX_SIZE, BOX_SIZE, BOX_SIZE, BOX_RADIUS)
+    .fill({ color: BOX_COLORS.neutral.fill })
+    .stroke({ width: 3, color: BOX_COLORS.neutral.stroke, alpha: 0.92 });
   const pupEyebrowLabel = createLabel('PUP', {
     fontSize: 10,
     fill: 0x94a3b8,
@@ -464,43 +434,22 @@ async function bootstrap(): Promise<void> {
   );
   app.stage.addChild(stageRoot);
 
-  let renderedBoxColor: BoxColor | null = null;
-  const drawPupBox = (color: BoxColor): void => {
-    if (renderedBoxColor === color) {
+  let renderedTrigger: TriggerType | 'idle' | null = null;
+  const drawTriggerBox = (trigger: TriggerType | null): void => {
+    const key = trigger ?? 'idle';
+    if (renderedTrigger === key) {
       return;
     }
-    renderedBoxColor = color;
-    const palette = BOX_COLORS[color];
-    boxGraphics
+    renderedTrigger = key;
+    const palette = TRIGGER_COLORS[key];
+    triggerBoxGraphics
       .clear()
       .roundRect(-BOX_SIZE / 2, -BOX_SIZE, BOX_SIZE, BOX_SIZE, BOX_RADIUS)
       .fill({ color: palette.fill })
       .stroke({ width: 3, color: palette.stroke, alpha: 0.92 });
-  };
+    triggerEyebrowLabel.style.fill = palette.stroke;
 
-  let renderedTrigger: TriggerType | 'idle' | null = null;
-  let renderedTriggerMode: DisplayMode | null = null;
-  const drawTriggerBox = (
-    trigger: TriggerType | null,
-    mode: DisplayMode,
-  ): void => {
-    const key = trigger ?? 'idle';
-    if (renderedTrigger === key && renderedTriggerMode === mode) {
-      return;
-    }
-    const palette = TRIGGER_COLORS[key];
-    if (renderedTrigger !== key) {
-      triggerBoxGraphics
-        .clear()
-        .roundRect(-BOX_SIZE / 2, -BOX_SIZE, BOX_SIZE, BOX_SIZE, BOX_RADIUS)
-        .fill({ color: palette.fill })
-        .stroke({ width: 3, color: palette.stroke, alpha: 0.92 });
-      triggerEyebrowLabel.style.fill = palette.stroke;
-    }
-    renderedTrigger = key;
-    renderedTriggerMode = mode;
-
-    if (mode === 'pictures' && trigger !== null) {
+    if (trigger !== null) {
       triggerIconSprite.texture = iconTextures.triggers[trigger];
       triggerIconSprite.visible = true;
       triggerNameLabel.visible = false;
@@ -508,27 +457,14 @@ async function bootstrap(): Promise<void> {
     }
     triggerIconSprite.visible = false;
     triggerNameLabel.visible = true;
-    triggerNameLabel.text = trigger
-      ? trigger === 'other_dog'
-        ? 'OTHER\nDOG'
-        : TRIGGER_LABELS[trigger].toUpperCase()
-      : 'READY';
   };
 
   let renderedNextTrigger: TriggerType | null | undefined;
-  let renderedNextTriggerMode: DisplayMode | null = null;
-  const drawNextTriggerPreview = (
-    nextTrigger: TriggerType | null,
-    mode: DisplayMode,
-  ): void => {
-    if (
-      renderedNextTrigger === nextTrigger &&
-      renderedNextTriggerMode === mode
-    ) {
+  const drawNextTriggerPreview = (nextTrigger: TriggerType | null): void => {
+    if (renderedNextTrigger === nextTrigger) {
       return;
     }
     renderedNextTrigger = nextTrigger;
-    renderedNextTriggerMode = mode;
 
     if (nextTrigger === null) {
       nextTriggerContainer.visible = false;
@@ -537,58 +473,40 @@ async function bootstrap(): Promise<void> {
 
     nextTriggerContainer.visible = true;
     const palette = TRIGGER_COLORS[nextTrigger];
-    const isPictures = mode === 'pictures';
-    const width = isPictures ? NEXT_PICTURE_WIDTH : NEXT_BADGE_WIDTH;
-    const height = isPictures ? NEXT_PICTURE_HEIGHT : NEXT_BADGE_HEIGHT;
-    const strokeColor = isPictures ? palette.stroke : palette.accent;
-
     nextTriggerBoxGraphics
       .clear()
-      .roundRect(-width / 2, -height, width, height, NEXT_BADGE_RADIUS)
+      .roundRect(
+        -NEXT_PICTURE_WIDTH / 2,
+        -NEXT_PICTURE_HEIGHT,
+        NEXT_PICTURE_WIDTH,
+        NEXT_PICTURE_HEIGHT,
+        NEXT_BADGE_RADIUS,
+      )
       .fill({ color: 0x1e293b, alpha: 0.92 })
-      .roundRect(-width / 2, -height, width, height, NEXT_BADGE_RADIUS)
-      .fill({ color: palette.fill, alpha: isPictures ? 0.28 : 0.26 })
+      .roundRect(
+        -NEXT_PICTURE_WIDTH / 2,
+        -NEXT_PICTURE_HEIGHT,
+        NEXT_PICTURE_WIDTH,
+        NEXT_PICTURE_HEIGHT,
+        NEXT_BADGE_RADIUS,
+      )
+      .fill({ color: palette.fill, alpha: 0.28 })
       .stroke({
         width: 1.8,
-        color: strokeColor,
-        alpha: isPictures ? 0.9 : 0.95,
+        color: palette.stroke,
+        alpha: 0.9,
       });
-    nextTriggerEyebrowLabel.position.set(0, -height - 11);
-
-    if (isPictures) {
-      nextTriggerIconSprite.texture = iconTextures.triggers[nextTrigger];
-      nextTriggerIconSprite.position.set(0, -height / 2);
-      nextTriggerIconSprite.visible = true;
-      nextTriggerNameLabel.visible = false;
-    } else {
-      nextTriggerNameLabel.text = TRIGGER_LABELS[nextTrigger].toUpperCase();
-      nextTriggerNameLabel.style.fill = palette.stroke;
-      nextTriggerNameLabel.position.set(0, -height / 2);
-      nextTriggerNameLabel.visible = true;
-      nextTriggerIconSprite.visible = false;
-    }
+    nextTriggerIconSprite.texture = iconTextures.triggers[nextTrigger];
   };
 
   let renderedBehavior: BehaviorType | null | undefined;
-  let renderedCueColor: BoxColor | null = null;
-  let renderedDisplayMode: DisplayMode | null = null;
-  const updatePupContent = (
-    behavior: BehaviorType | null,
-    color: BoxColor,
-    mode: DisplayMode,
-  ): void => {
-    if (
-      renderedBehavior === behavior &&
-      renderedCueColor === color &&
-      renderedDisplayMode === mode
-    ) {
+  const updatePupContent = (behavior: BehaviorType | null): void => {
+    if (renderedBehavior === behavior) {
       return;
     }
     renderedBehavior = behavior;
-    renderedCueColor = color;
-    renderedDisplayMode = mode;
 
-    if (mode === 'pictures' && behavior !== null) {
+    if (behavior !== null) {
       pupIconSprite.texture = iconTextures.behaviors[behavior];
       pupIconSprite.visible = true;
       pupBehaviorLabel.visible = false;
@@ -598,24 +516,7 @@ async function bootstrap(): Promise<void> {
 
     pupIconSprite.visible = false;
     pupBehaviorLabel.visible = true;
-    pupBehaviorLabel.text = behavior ? BEHAVIOR_LABELS[behavior] : 'PUP';
-    if (mode === 'words' && behavior !== null) {
-      pupCueLabel.visible = false;
-      pupBehaviorLabel.position.y = -BOX_SIZE / 2;
-      return;
-    }
     pupCueLabel.visible = true;
-    pupBehaviorLabel.position.y = -BOX_SIZE / 2 - 7;
-    if (color === 'green') {
-      pupCueLabel.text = 'GOOD';
-      pupCueLabel.style.fill = 0xdcfce7;
-    } else if (color === 'red') {
-      pupCueLabel.text = 'BAD';
-      pupCueLabel.style.fill = 0xfee2e2;
-    } else {
-      pupCueLabel.text = 'IDLE';
-      pupCueLabel.style.fill = 0xe2e8f0;
-    }
   };
 
   let groundY = 0;
@@ -686,7 +587,7 @@ async function bootstrap(): Promise<void> {
       );
     } else {
       const sideScale = width < 480 ? 0.78 : 0.9;
-      const sideHalfWidth = (NEXT_BADGE_WIDTH * sideScale) / 2;
+      const sideHalfWidth = (NEXT_PICTURE_WIDTH * sideScale) / 2;
       const sideX = Math.max(
         sideHalfWidth + 6,
         triggerX - BOX_SIZE / 2 - 10 - sideHalfWidth,
@@ -694,7 +595,7 @@ async function bootstrap(): Promise<void> {
       nextTriggerContainer.scale.set(sideScale);
       nextTriggerContainer.position.set(
         sideX,
-        groundY - BOX_SIZE / 2 + NEXT_BADGE_HEIGHT / 2,
+        groundY - BOX_SIZE / 2 + NEXT_PICTURE_HEIGHT / 2,
       );
     }
     triggerShadowGraphics
@@ -741,12 +642,9 @@ async function bootstrap(): Promise<void> {
     feedbackWrap.style.top = `${brainBottomY + feedbackOffsetY}px`;
   };
 
-  let displayMode: DisplayMode = 'colors';
-
-  drawTriggerBox(null, displayMode);
-  drawNextTriggerPreview(null, displayMode);
-  drawPupBox('neutral');
-  updatePupContent(null, 'neutral', displayMode);
+  drawTriggerBox(null);
+  drawNextTriggerPreview(null);
+  updatePupContent(null);
   layoutStage(app.screen.width, app.screen.height);
   app.renderer.on('resize', layoutStage);
 
@@ -1030,21 +928,6 @@ async function bootstrap(): Promise<void> {
     toggleBtn.classList.toggle('is-running', running);
   };
 
-  const updateDisplayModeUi = (): void => {
-    const label = DISPLAY_MODE_LABELS[displayMode];
-    const showPupColors = displayMode === 'colors';
-    displayModeToggleBtn.textContent = `Display: ${label}`;
-    displayModeToggleBtn.setAttribute(
-      'aria-label',
-      `Display mode: ${label}. Click to switch.`,
-    );
-    displayModeToggleBtn.classList.toggle('is-active', !showPupColors);
-    instructionsCue.textContent = showPupColors
-      ? 'GREEN'
-      : 'good for the trigger';
-    instructionsCue.classList.toggle('text-green', showPupColors);
-  };
-
   const updateProgressiveTriggersUi = (tuning: GameTuningConfig): void => {
     const enabled = tuning.progressiveTriggersEnabled;
     progressiveTriggersToggleBtn.textContent = enabled
@@ -1139,7 +1022,7 @@ async function bootstrap(): Promise<void> {
       updateStreakUi(engine.getStreakState());
       updateControlsUi(true);
       telemetryPanel.render();
-      setFeedback(START_FEEDBACK_BY_MODE[displayMode], 'neutral');
+      setFeedback(START_FEEDBACK, 'neutral');
     });
   };
 
@@ -1207,7 +1090,6 @@ async function bootstrap(): Promise<void> {
   updateRampTag(engine.getTuning());
   updateProgressiveTriggersUi(engine.getTuning());
   updateStreakUi(engine.getStreakState());
-  updateDisplayModeUi();
   updateMuteUi();
 
   // Start / Stop button (creates/resumes AudioContext inside user gesture)
@@ -1255,15 +1137,6 @@ async function bootstrap(): Promise<void> {
       ? 'Brain reset — back to Step 1 (Tree: SNIFF & BARK, 50/50)'
       : 'Brain reset — all triggers back to 50% Good / 50% Bad';
     setFeedback(resetMessage, 'neutral');
-  });
-
-  // Cycle display mode: Colors -> Words -> Pictures
-  displayModeToggleBtn.addEventListener('click', () => {
-    displayModeToggleBtn.blur();
-    const nextIndex =
-      (DISPLAY_MODES.indexOf(displayMode) + 1) % DISPLAY_MODES.length;
-    displayMode = DISPLAY_MODES[nextIndex] ?? 'colors';
-    updateDisplayModeUi();
   });
 
   // Toggle Progressive Triggers (On <-> All Triggers)
@@ -1380,14 +1253,9 @@ async function bootstrap(): Promise<void> {
     const nowSec = audio.getCurrentTime();
     const state = engine.getVisualState(nowSec);
 
-    const showPupColors = displayMode === 'colors';
-    const displayBoxColor: BoxColor = showPupColors
-      ? state.boxColor
-      : 'neutral';
-    drawTriggerBox(state.trigger, displayMode);
-    drawNextTriggerPreview(state.nextTrigger, displayMode);
-    drawPupBox(displayBoxColor);
-    updatePupContent(state.behavior, state.boxColor, displayMode);
+    drawTriggerBox(state.trigger);
+    drawNextTriggerPreview(state.nextTrigger);
+    updatePupContent(state.behavior);
 
     // Subtle pulse on the trigger cube at the start of each jump beat
     const triggerScale = state.isJumpBeat ? 1 + state.beatPulse * 0.05 : 1;
@@ -1408,11 +1276,8 @@ async function bootstrap(): Promise<void> {
     const jumpRadius = state.isJumpBeat ? 9 + state.beatPulse * 4 : 7;
     const landRadius = state.isLandingBeat ? 9 + state.beatPulse * 4 : 7;
 
-    const activeDotFill = showPupColors
-      ? BOX_COLORS[state.boxColor].fill
-      : BOX_COLORS.neutral.stroke;
-    const jumpFill = state.isJumpBeat ? activeDotFill : 0x334155;
-    const landFill = state.isLandingBeat ? activeDotFill : 0x334155;
+    const jumpFill = state.isJumpBeat ? BOX_COLORS.neutral.stroke : 0x334155;
+    const landFill = state.isLandingBeat ? BOX_COLORS.neutral.stroke : 0x334155;
 
     jumpDot
       .clear()
