@@ -26,6 +26,7 @@ export const DEFAULT_RED_REINFORCEMENT_STEP = 0.18;
 export const DEFAULT_GREEN_MISS_STEP = 0.04;
 export const DEFAULT_PROGRESSIVE_TRIGGERS_ENABLED = true;
 export const DEFAULT_TRIGGER_UNLOCK_THRESHOLD = 0.75;
+export const STEP_PRACTICE_JUDGMENTS_REQUIRED = 3;
 
 const THRESHOLD_EPSILON = 1e-9;
 
@@ -82,6 +83,10 @@ export interface CubeBrainState {
   totalSteps: number;
   /** Next locked progression step, or null if all steps are unlocked. */
   nextUnlockStep: ProgressionStep | null;
+  /** Correct judgments completed on the current step's trigger since it unlocked. */
+  stepPracticeCount: number;
+  /** Correct judgments required on the current step's trigger before the next step can unlock (0 when not gated). */
+  stepPracticeRequired: number;
   /** Triggers currently eligible to be sampled, in unlock order. */
   unlockedTriggers: readonly TriggerType[];
   /** Per-trigger learned probability breakdown. */
@@ -140,6 +145,7 @@ export class CubeBrain {
   private progressiveTriggersEnabled: boolean;
   private triggerUnlockThreshold: number;
   private unlockedStepCount: number;
+  private stepPracticeCount = 0;
   private readonly pendingStepBehaviors = new Set<BehaviorType>();
 
   constructor(options: CubeBrainOptions = {}) {
@@ -220,6 +226,7 @@ export class CubeBrain {
     }
     this.progressiveTriggersEnabled = enabled;
     this.pendingStepBehaviors.clear();
+    this.stepPracticeCount = 0;
     if (enabled) {
       this.unlockedStepCount = this.computeUnlockedStepCountFromMastery();
     }
@@ -285,6 +292,7 @@ export class CubeBrain {
     const activeStepCount = this.progressiveTriggersEnabled
       ? this.unlockedStepCount
       : PROGRESSION_STEPS.length;
+    const stepPracticeRequired = this.getStepPracticeRequired();
     return {
       greenProbability: avgGreen,
       redProbability: roundProbability(1 - avgGreen),
@@ -295,6 +303,11 @@ export class CubeBrain {
       nextUnlockStep: this.progressiveTriggersEnabled
         ? (PROGRESSION_STEPS[this.unlockedStepCount] ?? null)
         : null,
+      stepPracticeCount:
+        stepPracticeRequired > 0
+          ? Math.min(stepPracticeRequired, this.stepPracticeCount)
+          : 0,
+      stepPracticeRequired,
       unlockedTriggers: this.getUnlockedTriggers(),
       triggers: {
         tree,
@@ -388,6 +401,7 @@ export class CubeBrain {
     const currentBad = 1 - currentGreen;
 
     if (targetSpec.color === 'green') {
+      this.recordStepPractice(trigger);
       const actualDelta = Math.min(
         this.greenReinforcementStep,
         MAX_GREEN_PROBABILITY - currentGreen,
@@ -423,6 +437,31 @@ export class CubeBrain {
 
     this.probabilities[trigger] = normalizeProbabilities(probs);
     return [];
+  }
+
+  /**
+   * Records a successfully avoided bad (red) beat under the given trigger.
+   * Leaves learned probabilities unchanged, counts toward the active step's
+   * practice gate when applicable, and evaluates whether the next progression
+   * step is now eligible to unlock.
+   */
+  recordAvoidedRed(
+    trigger: TriggerType,
+    behavior: BehaviorType,
+  ): ProgressionStep[] {
+    const targetSpec = TRIGGER_BEHAVIORS[trigger].find(
+      (s) => s.behavior === behavior,
+    );
+    if (!targetSpec) {
+      throw new Error(
+        `Behavior "${behavior}" is not valid for trigger "${trigger}"`,
+      );
+    }
+    if (targetSpec.color !== 'red') {
+      return [];
+    }
+    this.recordStepPractice(trigger);
+    return this.evaluateNextUnlock(trigger);
   }
 
   /**
@@ -487,6 +526,7 @@ export class CubeBrain {
       );
     }
     this.pendingStepBehaviors.clear();
+    this.stepPracticeCount = 0;
     this.unlockedStepCount = this.computeUnlockedStepCountFromMastery();
   }
 
@@ -586,10 +626,34 @@ export class CubeBrain {
     return count;
   }
 
-  private evaluateNextUnlock(onlyForTrigger?: TriggerType): ProgressionStep[] {
+  private getStepPracticeRequired(): number {
     if (
       !this.progressiveTriggersEnabled ||
-      this.pendingStepBehaviors.size > 0
+      this.unlockedStepCount <= 1 ||
+      this.unlockedStepCount >= PROGRESSION_STEPS.length
+    ) {
+      return 0;
+    }
+    return STEP_PRACTICE_JUDGMENTS_REQUIRED;
+  }
+
+  private recordStepPractice(trigger: TriggerType): void {
+    const required = this.getStepPracticeRequired();
+    if (required <= 0) {
+      return;
+    }
+    const currentStep = PROGRESSION_STEPS[this.unlockedStepCount - 1];
+    if (currentStep?.trigger === trigger) {
+      this.stepPracticeCount = Math.min(required, this.stepPracticeCount + 1);
+    }
+  }
+
+  private evaluateNextUnlock(onlyForTrigger?: TriggerType): ProgressionStep[] {
+    const requiredPractice = this.getStepPracticeRequired();
+    if (
+      !this.progressiveTriggersEnabled ||
+      this.pendingStepBehaviors.size > 0 ||
+      this.stepPracticeCount < requiredPractice
     ) {
       return [];
     }
@@ -612,6 +676,7 @@ export class CubeBrain {
     );
     if (prereqGreen + THRESHOLD_EPSILON >= this.triggerUnlockThreshold) {
       this.unlockedStepCount += 1;
+      this.stepPracticeCount = 0;
       this.pendingStepBehaviors.clear();
       for (const behavior of nextStep.behaviors) {
         this.pendingStepBehaviors.add(behavior);

@@ -920,9 +920,18 @@ async function bootstrap(): Promise<void> {
         nextStep.kind === 'trigger'
           ? TRIGGER_LABELS[nextStep.trigger].toUpperCase()
           : `${TRIGGER_LABELS[nextStep.trigger].toUpperCase()} + ${BEHAVIOR_LABELS[nextStep.behaviors[0] ?? 'pee']}`;
-      brainTitleLabel.text = showCompactBrainDetail
-        ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps}`
-        : `PUP BRAIN BY TRIGGER · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · NEXT: ${nextTag}`;
+      const showPractice =
+        brainState.stepPracticeRequired > 0 &&
+        brainState.stepPracticeCount < brainState.stepPracticeRequired;
+      if (showCompactBrainDetail) {
+        brainTitleLabel.text = showPractice
+          ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} (${brainState.stepPracticeCount}/${brainState.stepPracticeRequired})`
+          : `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps}`;
+      } else {
+        brainTitleLabel.text = showPractice
+          ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · PRACTICE ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired} · NEXT: ${nextTag}`
+          : `PUP BRAIN BY TRIGGER · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · NEXT: ${nextTag}`;
+      }
     } else {
       brainTitleLabel.text = showCompactBrainDetail
         ? `PUP BRAIN · ${brainState.totalSteps}/${brainState.totalSteps}`
@@ -1505,6 +1514,14 @@ async function bootstrap(): Promise<void> {
       );
     }
 
+    if (tick.unlockedSteps.length > 0) {
+      const latestUnlocked = tick.unlockedSteps[tick.unlockedSteps.length - 1];
+      if (latestUnlocked) {
+        showUnlockBanner(latestUnlocked);
+        triggerBrainPulse('unlock', latestUnlocked.trigger, 1.15);
+      }
+    }
+
     if (tick.bpmChanged) {
       updateBpmReadout(tick.currentBpm);
       triggerBpmFlash();
@@ -1520,6 +1537,7 @@ async function bootstrap(): Promise<void> {
       if (
         tick.missedGreenBeat !== null ||
         tick.avoidedRedBeat !== null ||
+        tick.unlockedSteps.length > 0 ||
         tick.bpmChanged ||
         nowPerfMs - lastTelemetryRenderMs >= TELEMETRY_REFRESH_INTERVAL_MS
       ) {

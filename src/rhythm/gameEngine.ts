@@ -99,6 +99,8 @@ export interface EngineTickResult {
   avoidedBehavior: BehaviorType | null;
   /** Signed streak delta from red avoid (if any). */
   avoidedRedDelta: number;
+  /** Progression steps newly unlocked during this tick (e.g., on a completing red avoid). */
+  unlockedSteps: readonly ProgressionStep[];
   /** Current streak / health state. */
   streak: StreakState;
   /** True if this tick caused the player to transition into the dead state. */
@@ -448,6 +450,7 @@ export class RhythmGameEngine {
       avoidedTrigger: null,
       avoidedBehavior: null,
       avoidedRedDelta: 0,
+      unlockedSteps: [],
       streak: this.streakTracker.getState(),
       justDied: false,
       stats: this.getRunStats(timeSec),
@@ -510,6 +513,7 @@ export class RhythmGameEngine {
       avoidedTrigger: avoidedRed?.trigger ?? null,
       avoidedBehavior: avoidedRed?.behavior ?? null,
       avoidedRedDelta: avoidedRed?.delta ?? 0,
+      unlockedSteps: avoidedRed?.unlockedSteps ?? [],
     });
   }
 
@@ -689,17 +693,38 @@ export class RhythmGameEngine {
 
   /**
    * Checks whether a red landing beat has passed its +120 ms window without
-   * being pressed. Applies `redAvoidGain` at most once per red beat.
+   * being pressed. Applies `redAvoidGain` at most once per red beat and counts
+   * the correct avoid toward the active progression step's practice gate.
    */
   private consumeAvoidedRedBeat(timeSec: number): {
     beat: number;
     trigger: TriggerType;
     behavior: BehaviorType;
     delta: number;
+    unlockedSteps: ProgressionStep[];
   } | null {
     const expired = this.consumeExpiredCycle(timeSec, 'red');
     if (!expired) {
       return null;
+    }
+
+    const unlockedSteps = this.brain.recordAvoidedRed(
+      expired.cycle.trigger,
+      expired.cycle.behavior,
+    );
+    if (unlockedSteps.length > 0) {
+      this.enqueueShowcaseSteps(unlockedSteps);
+      for (const unlocked of unlockedSteps) {
+        this.telemetry.recordUnlock({
+          step: unlocked.step,
+          kind: unlocked.kind,
+          trigger: unlocked.trigger,
+          behaviors: unlocked.behaviors,
+          beat: Math.max(0, expired.beatFloat),
+          timeSec: timeSec - this.runStartTimeSec,
+          threshold: this.tuning.triggerUnlockThresholdPct / 100,
+        });
+      }
     }
 
     const res = this.streakTracker.recordRedAvoid();
@@ -715,6 +740,7 @@ export class RhythmGameEngine {
       trigger: expired.cycle.trigger,
       behavior: expired.cycle.behavior,
       delta: res.delta,
+      unlockedSteps,
     };
   }
 

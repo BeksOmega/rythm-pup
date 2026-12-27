@@ -180,6 +180,12 @@ function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
     next.kind === 'trigger'
       ? TRIGGER_LABELS[next.trigger]
       : `${TRIGGER_LABELS[next.trigger]} → ${BEHAVIOR_LABELS[next.behaviors[0] ?? 'pee']}`;
+  if (
+    brainContext.stepPracticeRequired > 0 &&
+    brainContext.stepPracticeCount < brainContext.stepPracticeRequired
+  ) {
+    return `${stepText} · Practice ${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
+  }
   return `${stepText} · Next: ${nextLabel}`;
 }
 

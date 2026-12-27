@@ -119,6 +119,8 @@ export interface BrainContextSnapshot {
   unlockedStepCount: number;
   totalSteps: number;
   nextUnlockStep: ProgressionStep | null;
+  stepPracticeCount: number;
+  stepPracticeRequired: number;
   unlockedTriggers: readonly TriggerType[];
   unlockEvents: readonly ProgressionUnlockEvent[];
   spawnedGreenCount: number;
@@ -560,6 +562,8 @@ export class RunTelemetryTracker {
         unlockedStepCount: brainState.unlockedStepCount,
         totalSteps: brainState.totalSteps,
         nextUnlockStep: brainState.nextUnlockStep,
+        stepPracticeCount: brainState.stepPracticeCount,
+        stepPracticeRequired: brainState.stepPracticeRequired,
         unlockedTriggers: [...brainState.unlockedTriggers],
         unlockEvents: this.unlockEvents.map((event) => ({
           ...event,
