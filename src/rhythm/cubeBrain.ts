@@ -656,6 +656,8 @@ export class CubeBrain {
     if (!currentStep || currentStep.trigger !== trigger) {
       return;
     }
+    // Step 8 has no spotlight (stepPracticeRequired is 0), so Squirrel -> zoomies
+    // is rare once Squirrel is mastered; count any Squirrel judgment to lift its cap.
     if (
       this.unlockedStepCount < PROGRESSION_STEPS.length &&
       currentStep.kind === 'behavior' &&

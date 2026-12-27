@@ -954,7 +954,6 @@ async function bootstrap(): Promise<void> {
     tuning: GameTuningConfig,
     inBreather = false,
     stepBpmCeiling: number | null = null,
-    currentBpm: number = engine.getBpm(),
   ): void => {
     hudBpmRampTag.classList.remove('is-off', 'is-breather', 'is-capped');
     if (!tuning.autoSpeedUpEnabled) {
@@ -970,7 +969,7 @@ async function bootstrap(): Promise<void> {
     if (
       engine.isRunning() &&
       stepBpmCeiling !== null &&
-      currentBpm >= stepBpmCeiling
+      engine.getBpm() >= stepBpmCeiling
     ) {
       hudBpmRampTag.textContent = `CAP ${Math.round(stepBpmCeiling)}`;
       hudBpmRampTag.classList.add('is-capped');
@@ -1106,7 +1105,6 @@ async function bootstrap(): Promise<void> {
       engine.stop();
       hideUnlockBanner();
       updateBpmReadout(engine.getBpm());
-      updateRampTag(engine.getTuning());
       hideGameOver();
       updateControlsUi(false);
       setFeedback('Stopped — Press Start to play again', 'neutral');
@@ -1165,9 +1163,7 @@ async function bootstrap(): Promise<void> {
     const requestedBpm = Number(bpmSlider.value);
     const appliedBpm = engine.setBpm(requestedBpm, audio.getCurrentTime());
     updateBpmReadout(appliedBpm);
-    const tuning = engine.getTuning();
-    updateRampTag(tuning, false, null, appliedBpm);
-    tunerPanel.syncFromTuning(tuning);
+    tunerPanel.syncFromTuning(engine.getTuning());
   });
 
   bpmSlider.addEventListener('change', () => {
@@ -1344,12 +1340,7 @@ async function bootstrap(): Promise<void> {
       showUnlockBanner(tick.unlockedStep);
     }
 
-    updateRampTag(
-      engine.getTuning(),
-      tick.inBreather,
-      tick.stepBpmCeiling,
-      tick.currentBpm,
-    );
+    updateRampTag(engine.getTuning(), tick.inBreather, tick.stepBpmCeiling);
 
     if (tick.bpmChanged) {
       updateBpmReadout(tick.currentBpm);
