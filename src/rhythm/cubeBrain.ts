@@ -5,7 +5,6 @@ import {
   type ProgressionStep,
   type PupReaction,
   TRIGGER_BEHAVIORS,
-  TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
   type TriggerType,
 } from './behaviors';
@@ -207,11 +206,9 @@ export class CubeBrain {
 
   getUnlockedTriggers(): TriggerType[] {
     if (!this.progressiveTriggersEnabled) {
-      return [...TRIGGER_UNLOCK_ORDER];
+      return [...TRIGGERS];
     }
-    return TRIGGER_UNLOCK_ORDER.filter((trigger) =>
-      this.isTriggerUnlocked(trigger),
-    );
+    return TRIGGERS.filter((trigger) => this.isTriggerUnlocked(trigger));
   }
 
   getUnlockedBehaviors(trigger: TriggerType): BehaviorType[] {
@@ -220,9 +217,9 @@ export class CubeBrain {
       .map((spec) => spec.behavior);
   }
 
-  setProgressiveTriggers(enabled: boolean): ProgressionStep[] {
+  setProgressiveTriggers(enabled: boolean): void {
     if (this.progressiveTriggersEnabled === enabled) {
-      return [];
+      return;
     }
     this.progressiveTriggersEnabled = enabled;
     this.pendingStepBehaviors.clear();
@@ -230,7 +227,6 @@ export class CubeBrain {
     if (enabled) {
       this.unlockedStepCount = this.computeUnlockedStepCountFromMastery();
     }
-    return [];
   }
 
   /**
@@ -250,7 +246,7 @@ export class CubeBrain {
     }
   }
 
-  setTriggerUnlockThreshold(threshold: number): ProgressionStep[] {
+  setTriggerUnlockThreshold(threshold: number): ProgressionStep | null {
     this.triggerUnlockThreshold = roundProbability(threshold);
     return this.evaluateNextUnlock();
   }
@@ -382,7 +378,10 @@ export class CubeBrain {
    * Advances progression by at most one step when progressive mode is enabled and
    * returns the newly unlocked step (if any).
    */
-  reinforce(trigger: TriggerType, behavior: BehaviorType): ProgressionStep[] {
+  reinforce(
+    trigger: TriggerType,
+    behavior: BehaviorType,
+  ): ProgressionStep | null {
     const specs = TRIGGER_BEHAVIORS[trigger];
     const targetIndex = specs.findIndex((s) => s.behavior === behavior);
     if (targetIndex < 0) {
@@ -394,7 +393,7 @@ export class CubeBrain {
     const probs = [...this.probabilities[trigger]];
     const targetSpec = specs[targetIndex];
     if (!targetSpec) {
-      return [];
+      return null;
     }
 
     const currentGreen = this.sumColorProbability(trigger, probs, 'green');
@@ -425,7 +424,7 @@ export class CubeBrain {
       currentGreen - MIN_GREEN_PROBABILITY,
     );
     if (actualDelta <= 0 || currentGreen <= 0) {
-      return [];
+      return null;
     }
     probs[targetIndex] = (probs[targetIndex] ?? 0) + actualDelta;
     for (let i = 0; i < specs.length; i += 1) {
@@ -436,7 +435,7 @@ export class CubeBrain {
     }
 
     this.probabilities[trigger] = normalizeProbabilities(probs);
-    return [];
+    return null;
   }
 
   /**
@@ -448,7 +447,7 @@ export class CubeBrain {
   recordAvoidedRed(
     trigger: TriggerType,
     behavior: BehaviorType,
-  ): ProgressionStep[] {
+  ): ProgressionStep | null {
     const targetSpec = TRIGGER_BEHAVIORS[trigger].find(
       (s) => s.behavior === behavior,
     );
@@ -458,7 +457,7 @@ export class CubeBrain {
       );
     }
     if (targetSpec.color !== 'red') {
-      return [];
+      return null;
     }
     this.recordStepPractice(trigger);
     return this.evaluateNextUnlock(trigger);
@@ -648,24 +647,26 @@ export class CubeBrain {
     }
   }
 
-  private evaluateNextUnlock(onlyForTrigger?: TriggerType): ProgressionStep[] {
+  private evaluateNextUnlock(
+    onlyForTrigger?: TriggerType,
+  ): ProgressionStep | null {
     const requiredPractice = this.getStepPracticeRequired();
     if (
       !this.progressiveTriggersEnabled ||
       this.pendingStepBehaviors.size > 0 ||
       this.stepPracticeCount < requiredPractice
     ) {
-      return [];
+      return null;
     }
     const nextStep = PROGRESSION_STEPS[this.unlockedStepCount];
     if (!nextStep?.masteryTrigger) {
-      return [];
+      return null;
     }
     if (
       onlyForTrigger !== undefined &&
       nextStep.masteryTrigger !== onlyForTrigger
     ) {
-      return [];
+      return null;
     }
     const prereqGreen = roundProbability(
       this.sumColorProbability(
@@ -681,9 +682,9 @@ export class CubeBrain {
       for (const behavior of nextStep.behaviors) {
         this.pendingStepBehaviors.add(behavior);
       }
-      return [nextStep];
+      return nextStep;
     }
-    return [];
+    return null;
   }
 
   private sumColorProbability(

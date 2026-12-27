@@ -6,7 +6,6 @@ import {
   getUnlockPrerequisite,
   PROGRESSION_STEPS,
   TRIGGER_BEHAVIORS,
-  TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
   type TriggerType,
 } from '../rhythm/behaviors';
@@ -58,13 +57,7 @@ describe('Trigger-to-behavior classification', () => {
     expect(() => getBehaviorColor('person', 'zoomies')).toThrow();
   });
 
-  it('defines progressive trigger unlock order Tree -> Other Dog -> Person -> Squirrel', () => {
-    expect(TRIGGER_UNLOCK_ORDER).toEqual([
-      'tree',
-      'other_dog',
-      'person',
-      'squirrel',
-    ]);
+  it('derives trigger unlock prerequisites from PROGRESSION_STEPS', () => {
     expect(getUnlockPrerequisite('tree')).toBeNull();
     expect(getUnlockPrerequisite('other_dog')).toBe('tree');
     expect(getUnlockPrerequisite('person')).toBe('other_dog');

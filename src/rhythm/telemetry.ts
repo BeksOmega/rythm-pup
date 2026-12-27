@@ -300,8 +300,8 @@ export class RunTelemetryTracker {
 
   recordBoxSpawn(
     color: ActiveBoxColor,
-    trigger?: TriggerType,
-    behavior?: BehaviorType,
+    trigger: TriggerType,
+    behavior: BehaviorType,
   ): void {
     if (color === 'green') {
       this.spawnedGreenCount += 1;
@@ -309,18 +309,14 @@ export class RunTelemetryTracker {
       this.spawnedRedCount += 1;
     }
 
-    if (trigger) {
-      const bucket = this.spawnedByTrigger[trigger];
-      bucket.total += 1;
-      if (color === 'green') {
-        bucket.green += 1;
-      } else {
-        bucket.red += 1;
-      }
-      if (behavior) {
-        bucket.byBehavior[behavior] = (bucket.byBehavior[behavior] ?? 0) + 1;
-      }
+    const bucket = this.spawnedByTrigger[trigger];
+    bucket.total += 1;
+    if (color === 'green') {
+      bucket.green += 1;
+    } else {
+      bucket.red += 1;
     }
+    bucket.byBehavior[behavior] = (bucket.byBehavior[behavior] ?? 0) + 1;
   }
 
   recordUnlock(event: ProgressionUnlockEvent): void {

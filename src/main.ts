@@ -9,7 +9,6 @@ import {
   PROGRESSION_STEPS,
   type ProgressionStep,
   TRIGGER_LABELS,
-  TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
   type TriggerType,
 } from './rhythm/behaviors';
@@ -415,38 +414,36 @@ async function bootstrap(): Promise<void> {
   brainTitleLabel.position.set(0, 0);
   brainMeterContainer.addChild(brainTitleLabel);
 
-  const triggerRows: TriggerMeterRow[] = TRIGGER_UNLOCK_ORDER.map(
-    (trigger, index) => {
-      const rowContainer = new Container();
-      rowContainer.position.set(0, 16 + index * BRAIN_ROW_HEIGHT);
+  const triggerRows: TriggerMeterRow[] = TRIGGERS.map((trigger, index) => {
+    const rowContainer = new Container();
+    rowContainer.position.set(0, 16 + index * BRAIN_ROW_HEIGHT);
 
-      const nameLabel = createLabel(TRIGGER_LABELS[trigger].toUpperCase(), {
-        fontSize: 11,
-        fontWeight: '700',
-        fill: 0x94a3b8,
-        letterSpacing: 0.8,
-        anchorX: 0,
-      });
-      const barGraphics = new Graphics();
-      const detailLabel = createLabel('50% GOOD', {
-        fontSize: 10,
-        fontWeight: '600',
-        fill: 0xcbd5e1,
-        letterSpacing: 0.4,
-        anchorX: 0,
-      });
+    const nameLabel = createLabel(TRIGGER_LABELS[trigger].toUpperCase(), {
+      fontSize: 11,
+      fontWeight: '700',
+      fill: 0x94a3b8,
+      letterSpacing: 0.8,
+      anchorX: 0,
+    });
+    const barGraphics = new Graphics();
+    const detailLabel = createLabel('50% GOOD', {
+      fontSize: 10,
+      fontWeight: '600',
+      fill: 0xcbd5e1,
+      letterSpacing: 0.4,
+      anchorX: 0,
+    });
 
-      rowContainer.addChild(nameLabel, barGraphics, detailLabel);
-      brainMeterContainer.addChild(rowContainer);
-      return {
-        trigger,
-        container: rowContainer,
-        nameLabel,
-        barGraphics,
-        detailLabel,
-      };
-    },
-  );
+    rowContainer.addChild(nameLabel, barGraphics, detailLabel);
+    brainMeterContainer.addChild(rowContainer);
+    return {
+      trigger,
+      container: rowContainer,
+      nameLabel,
+      barGraphics,
+      detailLabel,
+    };
+  });
 
   stageRoot.addChild(
     groundGraphics,
@@ -535,60 +532,36 @@ async function bootstrap(): Promise<void> {
 
     nextTriggerContainer.visible = true;
     const palette = TRIGGER_COLORS[nextTrigger];
-
-    if (mode === 'pictures') {
-      nextTriggerBoxGraphics
-        .clear()
-        .roundRect(
-          -NEXT_PICTURE_WIDTH / 2,
-          -NEXT_PICTURE_HEIGHT,
-          NEXT_PICTURE_WIDTH,
-          NEXT_PICTURE_HEIGHT,
-          NEXT_BADGE_RADIUS,
-        )
-        .fill({ color: 0x1e293b, alpha: 0.92 })
-        .roundRect(
-          -NEXT_PICTURE_WIDTH / 2,
-          -NEXT_PICTURE_HEIGHT,
-          NEXT_PICTURE_WIDTH,
-          NEXT_PICTURE_HEIGHT,
-          NEXT_BADGE_RADIUS,
-        )
-        .fill({ color: palette.fill, alpha: 0.28 })
-        .stroke({ width: 1.8, color: palette.stroke, alpha: 0.9 });
-      nextTriggerEyebrowLabel.position.set(0, -NEXT_PICTURE_HEIGHT - 11);
-      nextTriggerIconSprite.texture = iconTextures.triggers[nextTrigger];
-      nextTriggerIconSprite.position.set(0, -NEXT_PICTURE_HEIGHT / 2);
-      nextTriggerIconSprite.visible = true;
-      nextTriggerNameLabel.visible = false;
-      return;
-    }
+    const isPictures = mode === 'pictures';
+    const width = isPictures ? NEXT_PICTURE_WIDTH : NEXT_BADGE_WIDTH;
+    const height = isPictures ? NEXT_PICTURE_HEIGHT : NEXT_BADGE_HEIGHT;
+    const strokeColor = isPictures ? palette.stroke : palette.accent;
 
     nextTriggerBoxGraphics
       .clear()
-      .roundRect(
-        -NEXT_BADGE_WIDTH / 2,
-        -NEXT_BADGE_HEIGHT,
-        NEXT_BADGE_WIDTH,
-        NEXT_BADGE_HEIGHT,
-        NEXT_BADGE_RADIUS,
-      )
+      .roundRect(-width / 2, -height, width, height, NEXT_BADGE_RADIUS)
       .fill({ color: 0x1e293b, alpha: 0.92 })
-      .roundRect(
-        -NEXT_BADGE_WIDTH / 2,
-        -NEXT_BADGE_HEIGHT,
-        NEXT_BADGE_WIDTH,
-        NEXT_BADGE_HEIGHT,
-        NEXT_BADGE_RADIUS,
-      )
-      .fill({ color: palette.fill, alpha: 0.26 })
-      .stroke({ width: 1.8, color: palette.accent, alpha: 0.95 });
-    nextTriggerEyebrowLabel.position.set(0, -NEXT_BADGE_HEIGHT - 11);
-    nextTriggerNameLabel.text = TRIGGER_LABELS[nextTrigger].toUpperCase();
-    nextTriggerNameLabel.style.fill = palette.stroke;
-    nextTriggerNameLabel.position.set(0, -NEXT_BADGE_HEIGHT / 2);
-    nextTriggerNameLabel.visible = true;
-    nextTriggerIconSprite.visible = false;
+      .roundRect(-width / 2, -height, width, height, NEXT_BADGE_RADIUS)
+      .fill({ color: palette.fill, alpha: isPictures ? 0.28 : 0.26 })
+      .stroke({
+        width: 1.8,
+        color: strokeColor,
+        alpha: isPictures ? 0.9 : 0.95,
+      });
+    nextTriggerEyebrowLabel.position.set(0, -height - 11);
+
+    if (isPictures) {
+      nextTriggerIconSprite.texture = iconTextures.triggers[nextTrigger];
+      nextTriggerIconSprite.position.set(0, -height / 2);
+      nextTriggerIconSprite.visible = true;
+      nextTriggerNameLabel.visible = false;
+    } else {
+      nextTriggerNameLabel.text = TRIGGER_LABELS[nextTrigger].toUpperCase();
+      nextTriggerNameLabel.style.fill = palette.stroke;
+      nextTriggerNameLabel.position.set(0, -height / 2);
+      nextTriggerNameLabel.visible = true;
+      nextTriggerIconSprite.visible = false;
+    }
   };
 
   let renderedBehavior: BehaviorType | null | undefined;
@@ -811,12 +784,6 @@ async function bootstrap(): Promise<void> {
       unlockBannerTimeout = null;
     }
     unlockBanner.hidden = true;
-    unlockBanner.classList.remove(
-      'is-tree',
-      'is-other-dog',
-      'is-person',
-      'is-squirrel',
-    );
   };
 
   const showUnlockBanner = (step: ProgressionStep): void => {
@@ -840,25 +807,11 @@ async function bootstrap(): Promise<void> {
         unlockBannerSub.textContent =
           behaviorColor === 'green'
             ? 'Good reaction — hit Space on the beat!'
-            : 'Bad reaction — hold Space and avoid!';
+            : 'Bad reaction — let the beat pass!';
       }
     }
 
-    unlockBanner.classList.remove(
-      'is-tree',
-      'is-other-dog',
-      'is-person',
-      'is-squirrel',
-    );
-    if (step.trigger === 'tree') {
-      unlockBanner.classList.add('is-tree');
-    } else if (step.trigger === 'other_dog') {
-      unlockBanner.classList.add('is-other-dog');
-    } else if (step.trigger === 'person') {
-      unlockBanner.classList.add('is-person');
-    } else if (step.trigger === 'squirrel') {
-      unlockBanner.classList.add('is-squirrel');
-    }
+    unlockBanner.dataset.trigger = step.trigger;
     // Restart entrance animation cleanly if triggered back-to-back
     unlockBanner.hidden = true;
     void unlockBanner.offsetWidth;
@@ -1199,34 +1152,39 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const applyTuning = (
+    partial: Partial<GameTuningConfig>,
+  ): GameTuningConfig => {
+    const beforeStepCount = engine.getBrainState().unlockedStepCount;
+    const updated = engine.updateTuning(partial, audio.getCurrentTime());
+    const afterBrain = engine.getBrainState();
+    updateBpmReadout(engine.getBpm());
+    updateRampTag(updated);
+    updateProgressiveTriggersUi(updated);
+    updateStreakUi(engine.getStreakState());
+    if (!updated.progressiveTriggersEnabled) {
+      hideUnlockBanner();
+    } else if (
+      engine.isRunning() &&
+      afterBrain.unlockedStepCount > beforeStepCount
+    ) {
+      const latestStep = PROGRESSION_STEPS[afterBrain.unlockedStepCount - 1];
+      if (latestStep) {
+        showUnlockBanner(latestStep);
+        triggerBrainPulse('unlock', latestStep.trigger, 1.15);
+      }
+    }
+    if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
+      showGameOver(engine.getRunStats(audio.getCurrentTime()));
+    } else if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+    }
+    return updated;
+  };
+
   const tunerPanel = initTunerPanel({
     getTuning: () => engine.getTuning(),
-    onUpdate: (partial) => {
-      const beforeStepCount = engine.getBrainState().unlockedStepCount;
-      const updated = engine.updateTuning(partial, audio.getCurrentTime());
-      const afterBrain = engine.getBrainState();
-      updateBpmReadout(engine.getBpm());
-      updateRampTag(updated);
-      updateProgressiveTriggersUi(updated);
-      updateStreakUi(engine.getStreakState());
-      if (
-        updated.progressiveTriggersEnabled &&
-        engine.isRunning() &&
-        afterBrain.unlockedStepCount > beforeStepCount
-      ) {
-        const latestStep = PROGRESSION_STEPS[afterBrain.unlockedStepCount - 1];
-        if (latestStep) {
-          showUnlockBanner(latestStep);
-          triggerBrainPulse('unlock', latestStep.trigger, 1.15);
-        }
-      }
-      if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
-        showGameOver(engine.getRunStats(audio.getCurrentTime()));
-      } else if (telemetryPanel.isOpen()) {
-        telemetryPanel.render();
-      }
-      return updated;
-    },
+    onUpdate: applyTuning,
     onOpen: () => {
       if (
         window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&
@@ -1303,18 +1261,8 @@ async function bootstrap(): Promise<void> {
   progressiveTriggersToggleBtn.addEventListener('click', () => {
     progressiveTriggersToggleBtn.blur();
     const nextEnabled = !engine.getTuning().progressiveTriggersEnabled;
-    const updated = engine.updateTuning(
-      { progressiveTriggersEnabled: nextEnabled },
-      audio.getCurrentTime(),
-    );
-    updateProgressiveTriggersUi(updated);
+    const updated = applyTuning({ progressiveTriggersEnabled: nextEnabled });
     tunerPanel.syncFromTuning(updated);
-    if (!nextEnabled) {
-      hideUnlockBanner();
-    }
-    if (telemetryPanel.isOpen()) {
-      telemetryPanel.render();
-    }
     setFeedback(
       nextEnabled
         ? `Progressive Triggers ON — unlock at ${updated.triggerUnlockThresholdPct}% mastery`
@@ -1395,13 +1343,9 @@ async function bootstrap(): Promise<void> {
       triggerHitPulse(0xf59e0b);
     }
 
-    if (result.unlockedSteps.length > 0) {
-      const latestUnlocked =
-        result.unlockedSteps[result.unlockedSteps.length - 1];
-      if (latestUnlocked) {
-        showUnlockBanner(latestUnlocked);
-        triggerBrainPulse('unlock', latestUnlocked.trigger, 1.15);
-      }
+    if (result.unlockedStep) {
+      showUnlockBanner(result.unlockedStep);
+      triggerBrainPulse('unlock', result.unlockedStep.trigger, 1.15);
     }
 
     if (result.justDied) {
@@ -1514,12 +1458,9 @@ async function bootstrap(): Promise<void> {
       );
     }
 
-    if (tick.unlockedSteps.length > 0) {
-      const latestUnlocked = tick.unlockedSteps[tick.unlockedSteps.length - 1];
-      if (latestUnlocked) {
-        showUnlockBanner(latestUnlocked);
-        triggerBrainPulse('unlock', latestUnlocked.trigger, 1.15);
-      }
+    if (tick.unlockedStep) {
+      showUnlockBanner(tick.unlockedStep);
+      triggerBrainPulse('unlock', tick.unlockedStep.trigger, 1.15);
     }
 
     if (tick.bpmChanged) {
@@ -1537,7 +1478,7 @@ async function bootstrap(): Promise<void> {
       if (
         tick.missedGreenBeat !== null ||
         tick.avoidedRedBeat !== null ||
-        tick.unlockedSteps.length > 0 ||
+        tick.unlockedStep !== null ||
         tick.bpmChanged ||
         nowPerfMs - lastTelemetryRenderMs >= TELEMETRY_REFRESH_INTERVAL_MS
       ) {

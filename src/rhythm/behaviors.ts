@@ -107,24 +107,13 @@ export const PROGRESSION_STEPS: readonly ProgressionStep[] = [
   },
 ] as const;
 
-/**
- * Progressive trigger introduction order: Tree -> Other Dog -> Person -> Squirrel.
- */
-export const TRIGGER_UNLOCK_ORDER: readonly TriggerType[] = [
-  'tree',
-  'other_dog',
-  'person',
-  'squirrel',
-] as const;
-
 export function getUnlockPrerequisite(
   trigger: TriggerType,
 ): TriggerType | null {
-  const index = TRIGGER_UNLOCK_ORDER.indexOf(trigger);
-  if (index <= 0) {
-    return null;
-  }
-  return TRIGGER_UNLOCK_ORDER[index - 1] ?? null;
+  const unlockStep = PROGRESSION_STEPS.find(
+    (step) => step.kind === 'trigger' && step.trigger === trigger,
+  );
+  return unlockStep?.masteryTrigger ?? null;
 }
 
 export const TRIGGER_LABELS: Record<TriggerType, string> = {

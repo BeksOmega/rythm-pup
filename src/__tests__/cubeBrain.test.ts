@@ -343,15 +343,14 @@ describe('CubeBrain', () => {
 
     // 4 good hits on Tree: 0.50 -> 0.74 (still below 0.75 threshold)
     for (let i = 0; i < 4; i += 1) {
-      expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+      expect(brain.reinforce('tree', 'sniff')).toBeNull();
     }
     expect(brain.getTriggerState('tree').greenProbability).toBe(0.74);
     expect(brain.getState().unlockedStepCount).toBe(1);
 
     // 5th good hit on Tree: 0.74 -> 0.80 (>= 0.75) -> Step 2 unlocks Other Dog (sniff & bark only, wag locked)
     const step2 = brain.reinforce('tree', 'sniff');
-    expect(step2).toHaveLength(1);
-    expect(step2[0]).toMatchObject({
+    expect(step2).toMatchObject({
       step: 2,
       kind: 'trigger',
       trigger: 'other_dog',
@@ -372,17 +371,16 @@ describe('CubeBrain', () => {
     expect(brain.getUnlockedTriggers()).toEqual(['tree', 'other_dog']);
     // Re-train Tree back to 0.80 so it is ready after Step 3
     for (let i = 0; i < 3; i += 1) {
-      expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+      expect(brain.reinforce('tree', 'sniff')).toBeNull();
     }
     expect(brain.getTriggerState('tree').greenProbability).toBe(0.8);
 
     // Master Other Dog to >= 0.75 -> Step 3 unlocks Tree + pee (good) without cascading to Step 4!
     for (let i = 0; i < 4; i += 1) {
-      expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+      expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     }
     const step3 = brain.reinforce('other_dog', 'sniff');
-    expect(step3).toHaveLength(1);
-    expect(step3[0]).toMatchObject({
+    expect(step3).toMatchObject({
       step: 3,
       kind: 'behavior',
       trigger: 'tree',
@@ -400,7 +398,7 @@ describe('CubeBrain', () => {
 
     // Hitting Tree (even though Tree is already >= 0.75) CANNOT unlock Step 4 until Tree -> pee is seen
     // (this hit counts as 1/3 practice judgments on Tree, but pendingStepBehaviors still gates unlock)
-    expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    expect(brain.reinforce('tree', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(1);
     expect(brain.getState().stepPracticeRequired).toBe(
@@ -409,18 +407,17 @@ describe('CubeBrain', () => {
 
     // Once Tree -> pee has been seen, hitting Other Dog still does NOT advance Step 4 (requires Tree)
     brain.markBehaviorSeen('tree', 'pee');
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
 
     // 2nd correct judgment on Tree (pee) still does NOT unlock Step 4 (2/3 practice)
-    expect(brain.reinforce('tree', 'pee')).toEqual([]);
+    expect(brain.reinforce('tree', 'pee')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(2);
 
     // 3rd correct judgment on Tree (already >= 0.75, Step 3 seen, 3/3 practice) -> Step 4 unlocks Other Dog + wag (good)
     const step4 = brain.reinforce('tree', 'pee');
-    expect(step4).toHaveLength(1);
-    expect(step4[0]).toMatchObject({
+    expect(step4).toMatchObject({
       step: 4,
       kind: 'behavior',
       trigger: 'other_dog',
@@ -435,14 +432,13 @@ describe('CubeBrain', () => {
 
     // Mark Step 4's showcase behavior (other_dog -> wag) as seen; require 3 practice judgments on Other Dog
     brain.markBehaviorSeen('other_dog', 'wag');
-    expect(brain.reinforce('other_dog', 'wag')).toEqual([]);
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'wag')).toBeNull();
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(4);
 
     // 3rd correct judgment on Other Dog (>= 0.75) -> Step 5 unlocks Person (wag & bark only, pee locked)
     const step5 = brain.reinforce('other_dog', 'wag');
-    expect(step5).toHaveLength(1);
-    expect(step5[0]).toMatchObject({
+    expect(step5).toMatchObject({
       step: 5,
       kind: 'trigger',
       trigger: 'person',
@@ -461,11 +457,10 @@ describe('CubeBrain', () => {
 
     // Master Person to >= 0.75 -> Step 6 unlocks Person + pee (bad — rule flip!)
     for (let i = 0; i < 4; i += 1) {
-      expect(brain.reinforce('person', 'wag')).toEqual([]);
+      expect(brain.reinforce('person', 'wag')).toBeNull();
     }
     const step6 = brain.reinforce('person', 'wag');
-    expect(step6).toHaveLength(1);
-    expect(step6[0]).toMatchObject({
+    expect(step6).toMatchObject({
       step: 6,
       kind: 'behavior',
       trigger: 'person',
@@ -476,14 +471,13 @@ describe('CubeBrain', () => {
 
     // Mark Step 6's showcase behavior (person -> pee) as seen; avoided red beats + green hits count toward 3 practice judgments
     brain.markBehaviorSeen('person', 'pee');
-    expect(brain.recordAvoidedRed('person', 'pee')).toEqual([]);
-    expect(brain.reinforce('person', 'wag')).toEqual([]);
+    expect(brain.recordAvoidedRed('person', 'pee')).toBeNull();
+    expect(brain.reinforce('person', 'wag')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(6);
 
     // 3rd correct judgment on Person (>= 0.75) -> Step 7 unlocks Squirrel (sniff & bark only, zoomies locked)
     const step7 = brain.reinforce('person', 'wag');
-    expect(step7).toHaveLength(1);
-    expect(step7[0]).toMatchObject({
+    expect(step7).toMatchObject({
       step: 7,
       kind: 'trigger',
       trigger: 'squirrel',
@@ -503,11 +497,10 @@ describe('CubeBrain', () => {
 
     // Master Squirrel to >= 0.75 -> Step 8 unlocks Squirrel + zoomies (bad)
     for (let i = 0; i < 4; i += 1) {
-      expect(brain.reinforce('squirrel', 'sniff')).toEqual([]);
+      expect(brain.reinforce('squirrel', 'sniff')).toBeNull();
     }
     const step8 = brain.reinforce('squirrel', 'sniff');
-    expect(step8).toHaveLength(1);
-    expect(step8[0]).toMatchObject({
+    expect(step8).toMatchObject({
       step: 8,
       kind: 'behavior',
       trigger: 'squirrel',
@@ -537,27 +530,27 @@ describe('CubeBrain', () => {
 
     // Single hit pushes Tree 0.50 -> 0.80 (>= 0.75), unlocking Step 2 (Other Dog: sniff & bark)
     const step2 = brain.reinforce('tree', 'sniff');
-    expect(step2[0]?.step).toBe(2);
+    expect(step2?.step).toBe(2);
 
     // Even if Other Dog immediately reaches 0.80 (>= 0.75), Step 3 is gated until both sniff & bark are seen
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getTriggerState('other_dog').greenProbability).toBe(0.8);
     expect(brain.getState().unlockedStepCount).toBe(2);
 
     // Seeing only sniff is not enough; bark must also be seen
     brain.markBehaviorSeen('other_dog', 'sniff');
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(2);
 
     // Unrelated trigger/behavior does not satisfy Other Dog's bark
     brain.markBehaviorSeen('tree', 'bark');
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(2);
 
     // Once other_dog -> bark is seen, next good hit on Other Dog unlocks Step 3 (Tree -> pee)
     brain.markBehaviorSeen('other_dog', 'bark');
     const step3 = brain.reinforce('other_dog', 'sniff');
-    expect(step3[0]).toMatchObject({
+    expect(step3).toMatchObject({
       step: 3,
       kind: 'behavior',
       trigger: 'tree',
@@ -565,19 +558,19 @@ describe('CubeBrain', () => {
     });
 
     // Tree is already >= 0.75 from Step 1, but Step 4 cannot unlock until tree -> pee is seen AND 3 practice judgments complete
-    expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    expect(brain.reinforce('tree', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(1);
 
     // Once tree -> pee is seen, a 2nd hit on Tree is still gated (2/3)
     brain.markBehaviorSeen('tree', 'pee');
-    expect(brain.reinforce('tree', 'pee')).toEqual([]);
+    expect(brain.reinforce('tree', 'pee')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(2);
 
     // 3rd correct judgment on Tree unlocks Step 4 cleanly
     const step4 = brain.reinforce('tree', 'pee');
-    expect(step4[0]).toMatchObject({
+    expect(step4).toMatchObject({
       step: 4,
       kind: 'behavior',
       trigger: 'other_dog',
@@ -592,20 +585,20 @@ describe('CubeBrain', () => {
     });
 
     // Step 1 -> Step 2: Tree reaches 0.80 (>= 0.75)
-    expect(brain.reinforce('tree', 'sniff')[0]?.step).toBe(2);
+    expect(brain.reinforce('tree', 'sniff')?.step).toBe(2);
 
     // Step 2 -> Step 3: Other Dog sees both sniff & bark and completes 3 correct judgments (2 hits + 1 red avoid)
     brain.markBehaviorSeen('other_dog', 'sniff');
     brain.markBehaviorSeen('other_dog', 'bark');
-    expect(brain.reinforce('other_dog', 'sniff')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'sniff')).toBeNull();
     expect(brain.getTriggerState('other_dog').greenProbability).toBe(0.8);
-    expect(brain.recordAvoidedRed('other_dog', 'bark')).toEqual([]);
+    expect(brain.recordAvoidedRed('other_dog', 'bark')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(2);
     expect(brain.getState().stepPracticeCount).toBe(2);
 
     // 3rd judgment unlocks Step 3 (Tree + pee); both Tree and Other Dog are already >= 0.75
     const step3 = brain.reinforce('other_dog', 'sniff');
-    expect(step3[0]).toMatchObject({
+    expect(step3).toMatchObject({
       step: 3,
       trigger: 'tree',
       behaviors: ['pee'],
@@ -621,22 +614,22 @@ describe('CubeBrain', () => {
 
     // Step 3 (Tree + pee): hitting Tree + pee ONCE does NOT unlock Step 4!
     brain.markBehaviorSeen('tree', 'pee');
-    expect(brain.reinforce('tree', 'pee')).toEqual([]);
+    expect(brain.reinforce('tree', 'pee')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(1);
 
     // Wrong-color bad hit on Tree does NOT count toward practice
-    expect(brain.reinforce('tree', 'bark')).toEqual([]);
+    expect(brain.reinforce('tree', 'bark')).toBeNull();
     expect(brain.getState().stepPracticeCount).toBe(1);
 
     // 2nd correct judgment (good hit) still does NOT unlock Step 4
-    expect(brain.reinforce('tree', 'sniff')).toEqual([]);
+    expect(brain.reinforce('tree', 'sniff')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(3);
     expect(brain.getState().stepPracticeCount).toBe(2);
 
     // 3rd correct judgment on Tree unlocks Step 4 (Other Dog + wag)
     const step4 = brain.reinforce('tree', 'pee');
-    expect(step4[0]).toMatchObject({
+    expect(step4).toMatchObject({
       step: 4,
       trigger: 'other_dog',
       behaviors: ['wag'],
@@ -645,18 +638,18 @@ describe('CubeBrain', () => {
 
     // Step 4 (Other Dog + wag): hitting Other Dog + wag ONCE does NOT unlock Step 5!
     brain.markBehaviorSeen('other_dog', 'wag');
-    expect(brain.reinforce('other_dog', 'wag')).toEqual([]);
+    expect(brain.reinforce('other_dog', 'wag')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(4);
     expect(brain.getState().stepPracticeCount).toBe(1);
 
     // 2nd correct judgment (red avoid on Other Dog -> bark) still does NOT unlock Step 5
-    expect(brain.recordAvoidedRed('other_dog', 'bark')).toEqual([]);
+    expect(brain.recordAvoidedRed('other_dog', 'bark')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(4);
     expect(brain.getState().stepPracticeCount).toBe(2);
 
     // 3rd correct judgment unlocks Step 5 (Person)
     const step5 = brain.reinforce('other_dog', 'wag');
-    expect(step5[0]).toMatchObject({
+    expect(step5).toMatchObject({
       step: 5,
       trigger: 'person',
       behaviors: ['wag', 'bark'],
@@ -665,10 +658,10 @@ describe('CubeBrain', () => {
     // Step 5 -> Step 6: Person sees wag & bark and gets 3 correct judgments
     brain.markBehaviorSeen('person', 'wag');
     brain.markBehaviorSeen('person', 'bark');
-    expect(brain.reinforce('person', 'wag')).toEqual([]);
-    expect(brain.recordAvoidedRed('person', 'bark')).toEqual([]);
+    expect(brain.reinforce('person', 'wag')).toBeNull();
+    expect(brain.recordAvoidedRed('person', 'bark')).toBeNull();
     const step6 = brain.reinforce('person', 'wag');
-    expect(step6[0]).toMatchObject({
+    expect(step6).toMatchObject({
       step: 6,
       kind: 'behavior',
       trigger: 'person',
@@ -677,12 +670,12 @@ describe('CubeBrain', () => {
 
     // Step 6 (Person + pee [bad]): 3 avoided red beats alone unlock Step 7 (Squirrel) without needing a green hit!
     brain.markBehaviorSeen('person', 'pee');
-    expect(brain.recordAvoidedRed('person', 'pee')).toEqual([]);
-    expect(brain.recordAvoidedRed('person', 'bark')).toEqual([]);
+    expect(brain.recordAvoidedRed('person', 'pee')).toBeNull();
+    expect(brain.recordAvoidedRed('person', 'bark')).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(6);
     expect(brain.getState().stepPracticeCount).toBe(2);
     const step7 = brain.recordAvoidedRed('person', 'pee');
-    expect(step7[0]).toMatchObject({
+    expect(step7).toMatchObject({
       step: 7,
       kind: 'trigger',
       trigger: 'squirrel',
@@ -742,8 +735,7 @@ describe('CubeBrain', () => {
 
     // Lowering threshold to 65% immediately unlocks Step 2 (Other Dog: sniff & bark)
     const thresholdUnlock = brain.setTriggerUnlockThreshold(0.65);
-    expect(thresholdUnlock).toHaveLength(1);
-    expect(thresholdUnlock[0]).toMatchObject({
+    expect(thresholdUnlock).toMatchObject({
       step: 2,
       kind: 'trigger',
       trigger: 'other_dog',
@@ -751,7 +743,7 @@ describe('CubeBrain', () => {
     expect(brain.getUnlockedTriggers()).toEqual(['tree', 'other_dog']);
 
     // Raising threshold back to 85% does not re-lock Step 2 during the run
-    expect(brain.setTriggerUnlockThreshold(0.85)).toEqual([]);
+    expect(brain.setTriggerUnlockThreshold(0.85)).toBeNull();
     expect(brain.getState().unlockedStepCount).toBe(2);
     expect(brain.getUnlockedTriggers()).toEqual(['tree', 'other_dog']);
   });

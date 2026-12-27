@@ -70,8 +70,8 @@ export interface JudgmentResult {
   score: number;
   /** Snapshot of the cube brain's learned probabilities after this judgment. */
   brain: CubeBrainState;
-  /** Progression steps (trigger or behavior unlocks) newly unlocked by this judgment. */
-  unlockedSteps: readonly ProgressionStep[];
+  /** Progression step (trigger or behavior unlock) newly unlocked by this judgment, or null. */
+  unlockedStep: ProgressionStep | null;
   /** Signed change applied to the streak meter by this judgment. */
   streakDelta: number;
   /** Snapshot of the streak / health state after this judgment. */
@@ -99,8 +99,8 @@ export interface EngineTickResult {
   avoidedBehavior: BehaviorType | null;
   /** Signed streak delta from red avoid (if any). */
   avoidedRedDelta: number;
-  /** Progression steps newly unlocked during this tick (e.g., on a completing red avoid). */
-  unlockedSteps: readonly ProgressionStep[];
+  /** Progression step newly unlocked during this tick (e.g., on a completing red avoid), or null. */
+  unlockedStep: ProgressionStep | null;
   /** Current streak / health state. */
   streak: StreakState;
   /** True if this tick caused the player to transition into the dead state. */
@@ -314,6 +314,25 @@ export class RhythmGameEngine {
     this.tuning = sanitizeGameTuning(this.requestedTuning);
 
     if (
+      previous.triggerUnlockThresholdPct !==
+      this.tuning.triggerUnlockThresholdPct
+    ) {
+      const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
+        this.tuning.triggerUnlockThresholdPct / 100,
+      );
+      if (newlyUnlocked && this.tuning.progressiveTriggersEnabled) {
+        if (this.status === 'running' && atTimeSec !== undefined) {
+          this.handleUnlock(
+            newlyUnlocked,
+            Math.max(0, this.clock.getBeatPosition(atTimeSec)),
+            atTimeSec - this.runStartTimeSec,
+          );
+        } else {
+          this.enqueueShowcaseStep(newlyUnlocked);
+        }
+      }
+    }
+    if (
       previous.progressiveTriggersEnabled !==
       this.tuning.progressiveTriggersEnabled
     ) {
@@ -324,31 +343,6 @@ export class RhythmGameEngine {
         !this.brain.isTriggerUnlocked(this.nextTrigger)
       ) {
         this.nextTrigger = this.isRunning() ? this.brain.chooseTrigger() : null;
-      }
-    }
-    if (
-      previous.triggerUnlockThresholdPct !==
-      this.tuning.triggerUnlockThresholdPct
-    ) {
-      const newlyUnlocked = this.brain.setTriggerUnlockThreshold(
-        this.tuning.triggerUnlockThresholdPct / 100,
-      );
-      if (newlyUnlocked.length > 0) {
-        this.enqueueShowcaseSteps(newlyUnlocked);
-      }
-      if (this.status === 'running' && atTimeSec !== undefined) {
-        const beat = Math.max(0, this.clock.getBeatPosition(atTimeSec));
-        for (const unlocked of newlyUnlocked) {
-          this.telemetry.recordUnlock({
-            step: unlocked.step,
-            kind: unlocked.kind,
-            trigger: unlocked.trigger,
-            behaviors: unlocked.behaviors,
-            beat,
-            timeSec: atTimeSec - this.runStartTimeSec,
-            threshold: this.tuning.triggerUnlockThresholdPct / 100,
-          });
-        }
       }
     }
 
@@ -450,7 +444,7 @@ export class RhythmGameEngine {
       avoidedTrigger: null,
       avoidedBehavior: null,
       avoidedRedDelta: 0,
-      unlockedSteps: [],
+      unlockedStep: null,
       streak: this.streakTracker.getState(),
       justDied: false,
       stats: this.getRunStats(timeSec),
@@ -513,7 +507,7 @@ export class RhythmGameEngine {
       avoidedTrigger: avoidedRed?.trigger ?? null,
       avoidedBehavior: avoidedRed?.behavior ?? null,
       avoidedRedDelta: avoidedRed?.delta ?? 0,
-      unlockedSteps: avoidedRed?.unlockedSteps ?? [],
+      unlockedStep: avoidedRed?.unlockedStep ?? null,
     });
   }
 
@@ -532,7 +526,7 @@ export class RhythmGameEngine {
 
     const cycleIndex = Math.floor(beat.beatIndex / 2);
     const cycle = this.getOrCreateCycle(cycleIndex);
-    const upcomingShowcase = this.peekValidShowcase();
+    const upcomingShowcase = this.showcaseQueue[0];
     if (upcomingShowcase) {
       this.nextTrigger = upcomingShowcase.trigger;
     } else if (
@@ -577,26 +571,19 @@ export class RhythmGameEngine {
     let outcome: HitOutcome;
     let streakDelta = 0;
     let pendingDeathReason: DeathReason | null = null;
-    let unlockedSteps: ProgressionStep[] = [];
+    let unlockedStep: ProgressionStep | null = null;
 
     if (cycle.judged) {
       outcome = 'duplicate';
     } else if (Math.abs(offsetMs) <= HIT_WINDOW_MS + WINDOW_EPSILON_MS) {
       cycle.judged = true;
-      unlockedSteps = this.brain.reinforce(cycle.trigger, cycle.behavior);
-      if (unlockedSteps.length > 0) {
-        this.enqueueShowcaseSteps(unlockedSteps);
-      }
-      for (const unlocked of unlockedSteps) {
-        this.telemetry.recordUnlock({
-          step: unlocked.step,
-          kind: unlocked.kind,
-          trigger: unlocked.trigger,
-          behaviors: unlocked.behaviors,
-          beat: Math.max(0, beatFloat),
-          timeSec: pressTimeSec - this.runStartTimeSec,
-          threshold: this.tuning.triggerUnlockThresholdPct / 100,
-        });
+      unlockedStep = this.brain.reinforce(cycle.trigger, cycle.behavior);
+      if (unlockedStep) {
+        this.handleUnlock(
+          unlockedStep,
+          Math.max(0, beatFloat),
+          pressTimeSec - this.runStartTimeSec,
+        );
       }
       if (cycle.color === 'green') {
         this.score += 1;
@@ -643,7 +630,7 @@ export class RhythmGameEngine {
       behavior: cycle.behavior,
       score: this.score,
       brain: this.brain.getState(),
-      unlockedSteps,
+      unlockedStep,
       streakDelta,
       streak: streakState,
       justDied: pendingDeathReason !== null,
@@ -701,30 +688,23 @@ export class RhythmGameEngine {
     trigger: TriggerType;
     behavior: BehaviorType;
     delta: number;
-    unlockedSteps: ProgressionStep[];
+    unlockedStep: ProgressionStep | null;
   } | null {
     const expired = this.consumeExpiredCycle(timeSec, 'red');
     if (!expired) {
       return null;
     }
 
-    const unlockedSteps = this.brain.recordAvoidedRed(
+    const unlockedStep = this.brain.recordAvoidedRed(
       expired.cycle.trigger,
       expired.cycle.behavior,
     );
-    if (unlockedSteps.length > 0) {
-      this.enqueueShowcaseSteps(unlockedSteps);
-      for (const unlocked of unlockedSteps) {
-        this.telemetry.recordUnlock({
-          step: unlocked.step,
-          kind: unlocked.kind,
-          trigger: unlocked.trigger,
-          behaviors: unlocked.behaviors,
-          beat: Math.max(0, expired.beatFloat),
-          timeSec: timeSec - this.runStartTimeSec,
-          threshold: this.tuning.triggerUnlockThresholdPct / 100,
-        });
-      }
+    if (unlockedStep) {
+      this.handleUnlock(
+        unlockedStep,
+        Math.max(0, expired.beatFloat),
+        timeSec - this.runStartTimeSec,
+      );
     }
 
     const res = this.streakTracker.recordRedAvoid();
@@ -740,7 +720,7 @@ export class RhythmGameEngine {
       trigger: expired.cycle.trigger,
       behavior: expired.cycle.behavior,
       delta: res.delta,
-      unlockedSteps,
+      unlockedStep,
     };
   }
 
@@ -805,60 +785,37 @@ export class RhythmGameEngine {
     this.nextTrigger = null;
   }
 
-  private enqueueShowcaseSteps(steps: readonly ProgressionStep[]): void {
-    if (
-      !this.tuning.progressiveTriggersEnabled ||
-      !this.isRunning() ||
-      steps.length === 0
-    ) {
+  private handleUnlock(
+    step: ProgressionStep,
+    beat: number,
+    timeSec: number,
+  ): void {
+    this.enqueueShowcaseStep(step);
+    this.telemetry.recordUnlock({
+      step: step.step,
+      kind: step.kind,
+      trigger: step.trigger,
+      behaviors: step.behaviors,
+      beat,
+      timeSec,
+      threshold: this.tuning.triggerUnlockThresholdPct / 100,
+    });
+  }
+
+  private enqueueShowcaseStep(step: ProgressionStep): void {
+    if (!this.tuning.progressiveTriggersEnabled || !this.isRunning()) {
       return;
     }
-    for (const step of steps) {
-      for (const behavior of step.behaviors) {
-        this.showcaseQueue.push({
-          trigger: step.trigger,
-          behavior,
-        });
-      }
+    for (const behavior of step.behaviors) {
+      this.showcaseQueue.push({
+        trigger: step.trigger,
+        behavior,
+      });
     }
-    const nextQueued = this.peekValidShowcase();
+    const nextQueued = this.showcaseQueue[0];
     if (nextQueued) {
       this.nextTrigger = nextQueued.trigger;
     }
-  }
-
-  private peekValidShowcase(): {
-    trigger: TriggerType;
-    behavior: BehaviorType;
-  } | null {
-    if (!this.tuning.progressiveTriggersEnabled) {
-      this.showcaseQueue = [];
-      return null;
-    }
-    while (this.showcaseQueue.length > 0) {
-      const head = this.showcaseQueue[0];
-      if (
-        head &&
-        this.brain.isTriggerUnlocked(head.trigger) &&
-        this.brain.isBehaviorUnlocked(head.trigger, head.behavior)
-      ) {
-        return head;
-      }
-      this.showcaseQueue.shift();
-    }
-    return null;
-  }
-
-  private dequeueValidShowcase(): {
-    trigger: TriggerType;
-    behavior: BehaviorType;
-  } | null {
-    const valid = this.peekValidShowcase();
-    if (!valid) {
-      return null;
-    }
-    this.showcaseQueue.shift();
-    return valid;
   }
 
   private findCycle(cycleIndex: number): CycleState | null {
@@ -880,7 +837,7 @@ export class RhythmGameEngine {
     let behavior: BehaviorType;
     let color: ActiveBoxColor;
 
-    const showcase = this.dequeueValidShowcase();
+    const showcase = this.showcaseQueue.shift();
     if (showcase) {
       trigger = showcase.trigger;
       behavior = showcase.behavior;
@@ -896,7 +853,7 @@ export class RhythmGameEngine {
       color = reaction.color;
     }
 
-    const upcomingShowcase = this.peekValidShowcase();
+    const upcomingShowcase = this.showcaseQueue[0];
     this.nextTrigger = upcomingShowcase
       ? upcomingShowcase.trigger
       : this.brain.chooseTrigger();

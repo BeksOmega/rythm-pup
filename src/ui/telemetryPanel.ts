@@ -2,7 +2,7 @@ import {
   BEHAVIOR_LABELS,
   getUnlockPrerequisite,
   TRIGGER_LABELS,
-  TRIGGER_UNLOCK_ORDER,
+  TRIGGERS,
   type TriggerType,
 } from '../rhythm/behaviors';
 import type { DeathReason } from '../rhythm/gameEngine';
@@ -195,7 +195,7 @@ function renderTriggerBreakdown(
   thresholdPct: number,
 ): void {
   const fragment = document.createDocumentFragment();
-  for (const trigger of TRIGGER_UNLOCK_ORDER) {
+  for (const trigger of TRIGGERS) {
     const info = triggers[trigger];
     const greenPct = Math.round(info.greenProbability * 100);
     const redPct = 100 - greenPct;

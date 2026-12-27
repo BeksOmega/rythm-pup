@@ -1,4 +1,4 @@
-import { Texture } from 'pixi.js';
+import { Assets, type Texture } from 'pixi.js';
 import barkIconUrl from '../assets/icons/bark.svg';
 import otherDogIconUrl from '../assets/icons/other_dog.svg';
 import peeIconUrl from '../assets/icons/pee.svg';
@@ -32,28 +32,11 @@ const BEHAVIOR_ICON_URLS: Record<BehaviorType, string> = {
   zoomies: zoomiesIconUrl,
 };
 
-async function loadSvgTexture(url: string): Promise<Texture> {
-  const image = new Image();
-  image.decoding = 'async';
-
-  const loaded = new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error(`Failed to load icon SVG: ${url}`));
+function loadSvgTexture(url: string): Promise<Texture> {
+  return Assets.load<Texture>({
+    src: url,
+    data: { width: ICON_RASTER_SIZE, height: ICON_RASTER_SIZE },
   });
-  image.src = url;
-  await loaded;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = ICON_RASTER_SIZE;
-  canvas.height = ICON_RASTER_SIZE;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Failed to acquire 2D context for SVG icon rasterization');
-  }
-  ctx.clearRect(0, 0, ICON_RASTER_SIZE, ICON_RASTER_SIZE);
-  ctx.drawImage(image, 0, 0, ICON_RASTER_SIZE, ICON_RASTER_SIZE);
-
-  return Texture.from(canvas);
 }
 
 async function loadTextureMap<K extends string>(
