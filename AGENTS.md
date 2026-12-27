@@ -4,7 +4,7 @@ Guidelines for contributors and coding agents working on `rythm-pup`.
 
 ## Environment
 
-- **Node.js:** Version 22 (`>=22.22.1 <23.0.0`, enforced via `engines.node` in `package.json` for `lint-staged`; `.nvmrc` is the single source of truth for local tools and CI workflows)
+- **Node.js:** Version 22, at least 22.22.1 (required by `lint-staged` and declared in `engines.node` in `package.json`; `.nvmrc` selects the version for CI and local version managers)
 - **Package Manager:** `npm`
 
 Install dependencies locally:
