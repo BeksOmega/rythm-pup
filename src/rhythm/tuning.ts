@@ -37,9 +37,9 @@ export interface StreakConfig {
 }
 
 interface TriggerProgressionConfig {
-  /** Whether triggers unlock progressively based on brain mastery (Tree -> Person -> Squirrel). */
+  /** Whether triggers and behaviors unlock progressively step-by-step based on brain mastery. */
   progressiveTriggersEnabled: boolean;
-  /** Good-behavior probability percentage (60-90%) required to unlock the next trigger. */
+  /** Good-behavior probability percentage (60-90%) required to unlock the next progression step. */
   triggerUnlockThresholdPct: number;
 }
 

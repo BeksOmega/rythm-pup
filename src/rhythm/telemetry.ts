@@ -1,6 +1,8 @@
 import {
   type ActiveBoxColor,
   type BehaviorType,
+  type ProgressionStep,
+  type ProgressionStepKind,
   TRIGGERS,
   type TriggerType,
 } from './behaviors';
@@ -83,6 +85,7 @@ export interface StreakDynamicsSnapshot {
 export interface TriggerBehaviorTelemetrySnapshot {
   behavior: BehaviorType;
   color: ActiveBoxColor;
+  unlocked: boolean;
   probability: number;
   spawnedCount: number;
 }
@@ -98,8 +101,11 @@ export interface TriggerTelemetrySnapshot {
   behaviors: readonly TriggerBehaviorTelemetrySnapshot[];
 }
 
-export interface TriggerUnlockEvent {
+export interface ProgressionUnlockEvent {
+  step: number;
+  kind: ProgressionStepKind;
   trigger: TriggerType;
+  behaviors: readonly BehaviorType[];
   beat: number;
   timeSec: number;
   threshold: number;
@@ -110,8 +116,11 @@ export interface BrainContextSnapshot {
   redProbability: number;
   progressiveTriggersEnabled: boolean;
   triggerUnlockThreshold: number;
+  unlockedStepCount: number;
+  totalSteps: number;
+  nextUnlockStep: ProgressionStep | null;
   unlockedTriggers: readonly TriggerType[];
-  unlockEvents: readonly TriggerUnlockEvent[];
+  unlockEvents: readonly ProgressionUnlockEvent[];
   spawnedGreenCount: number;
   spawnedRedCount: number;
   totalSpawnedBoxes: number;
@@ -257,7 +266,7 @@ export class RunTelemetryTracker {
 
   private spawnedGreenCount = 0;
   private spawnedRedCount = 0;
-  private unlockEvents: TriggerUnlockEvent[] = [];
+  private unlockEvents: ProgressionUnlockEvent[] = [];
   private spawnedByTrigger: Record<
     TriggerType,
     {
@@ -312,9 +321,12 @@ export class RunTelemetryTracker {
     }
   }
 
-  recordTriggerUnlock(event: TriggerUnlockEvent): void {
+  recordUnlock(event: ProgressionUnlockEvent): void {
     this.unlockEvents.push({
+      step: event.step,
+      kind: event.kind,
       trigger: event.trigger,
+      behaviors: [...event.behaviors],
       beat: roundTo(Math.max(0, event.beat), 1),
       timeSec: roundTo(Math.max(0, event.timeSec), 2),
       threshold: event.threshold,
@@ -495,6 +507,7 @@ export class RunTelemetryTracker {
           behaviors: brainTrigger.behaviors.map((entry) => ({
             behavior: entry.behavior,
             color: entry.color,
+            unlocked: entry.unlocked,
             probability: entry.probability,
             spawnedCount: spawned.byBehavior[entry.behavior] ?? 0,
           })),
@@ -544,8 +557,14 @@ export class RunTelemetryTracker {
         redProbability: brainState.redProbability,
         progressiveTriggersEnabled: brainState.progressiveTriggersEnabled,
         triggerUnlockThreshold: brainState.triggerUnlockThreshold,
+        unlockedStepCount: brainState.unlockedStepCount,
+        totalSteps: brainState.totalSteps,
+        nextUnlockStep: brainState.nextUnlockStep,
         unlockedTriggers: [...brainState.unlockedTriggers],
-        unlockEvents: this.unlockEvents.map((event) => ({ ...event })),
+        unlockEvents: this.unlockEvents.map((event) => ({
+          ...event,
+          behaviors: [...event.behaviors],
+        })),
         spawnedGreenCount: this.spawnedGreenCount,
         spawnedRedCount: this.spawnedRedCount,
         totalSpawnedBoxes,

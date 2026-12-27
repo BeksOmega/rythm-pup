@@ -4,7 +4,10 @@ import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
   BEHAVIOR_LABELS,
+  getBehaviorColor,
   getUnlockPrerequisite,
+  PROGRESSION_STEPS,
+  type ProgressionStep,
   TRIGGER_LABELS,
   TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
@@ -200,6 +203,9 @@ async function bootstrap(): Promise<void> {
     'progressive-triggers-toggle-btn',
   );
   const unlockBanner = getRequiredElement<HTMLDivElement>('unlock-banner');
+  const unlockBannerEyebrow = getRequiredElement<HTMLSpanElement>(
+    'unlock-banner-eyebrow',
+  );
   const unlockBannerTitle = getRequiredElement<HTMLSpanElement>(
     'unlock-banner-title',
   );
@@ -805,22 +811,52 @@ async function bootstrap(): Promise<void> {
       unlockBannerTimeout = null;
     }
     unlockBanner.hidden = true;
-    unlockBanner.classList.remove('is-other-dog', 'is-person', 'is-squirrel');
+    unlockBanner.classList.remove(
+      'is-tree',
+      'is-other-dog',
+      'is-person',
+      'is-squirrel',
+    );
   };
 
-  const showUnlockBanner = (trigger: TriggerType): void => {
-    const label = TRIGGER_LABELS[trigger].toUpperCase();
-    unlockBannerTitle.textContent = `${label}!`;
-    unlockBannerSub.textContent =
-      trigger === 'squirrel'
-        ? `All ${TRIGGER_UNLOCK_ORDER.length} triggers are now active!`
-        : 'Now entering the rhythm cycle';
-    unlockBanner.classList.remove('is-other-dog', 'is-person', 'is-squirrel');
-    if (trigger === 'other_dog') {
+  const showUnlockBanner = (step: ProgressionStep): void => {
+    const triggerLabel = TRIGGER_LABELS[step.trigger].toUpperCase();
+    if (step.kind === 'trigger') {
+      const starterList = step.behaviors
+        .map((b) => BEHAVIOR_LABELS[b])
+        .join(' & ');
+      unlockBannerEyebrow.textContent = 'New Trigger Unlocked';
+      unlockBannerTitle.textContent = `${triggerLabel}!`;
+      unlockBannerSub.textContent = `Starts with ${starterList}`;
+    } else {
+      const unlockedBehavior = step.behaviors[0] ?? 'pee';
+      const behaviorLabel = BEHAVIOR_LABELS[unlockedBehavior];
+      const behaviorColor = getBehaviorColor(step.trigger, unlockedBehavior);
+      unlockBannerEyebrow.textContent = 'New Behavior Unlocked';
+      unlockBannerTitle.textContent = `${triggerLabel} → ${behaviorLabel}!`;
+      if (step.step === PROGRESSION_STEPS.length) {
+        unlockBannerSub.textContent = `${behaviorColor === 'green' ? 'Good' : 'Bad'} reaction · All ${PROGRESSION_STEPS.length} steps unlocked!`;
+      } else {
+        unlockBannerSub.textContent =
+          behaviorColor === 'green'
+            ? 'Good reaction — hit Space on the beat!'
+            : 'Bad reaction — hold Space and avoid!';
+      }
+    }
+
+    unlockBanner.classList.remove(
+      'is-tree',
+      'is-other-dog',
+      'is-person',
+      'is-squirrel',
+    );
+    if (step.trigger === 'tree') {
+      unlockBanner.classList.add('is-tree');
+    } else if (step.trigger === 'other_dog') {
       unlockBanner.classList.add('is-other-dog');
-    } else if (trigger === 'person') {
+    } else if (step.trigger === 'person') {
       unlockBanner.classList.add('is-person');
-    } else if (trigger === 'squirrel') {
+    } else if (step.trigger === 'squirrel') {
       unlockBanner.classList.add('is-squirrel');
     }
     // Restart entrance animation cleanly if triggered back-to-back
@@ -874,6 +910,25 @@ async function bootstrap(): Promise<void> {
     pulseTrigger: TriggerType | null,
   ): void => {
     const thresholdPct = Math.round(brainState.triggerUnlockThreshold * 100);
+    const nextStep = brainState.nextUnlockStep;
+    if (!brainState.progressiveTriggersEnabled) {
+      brainTitleLabel.text = showCompactBrainDetail
+        ? 'PUP BRAIN · ALL ACTIVE'
+        : 'PUP BRAIN BY TRIGGER · ALL ACTIVE';
+    } else if (nextStep) {
+      const nextTag =
+        nextStep.kind === 'trigger'
+          ? TRIGGER_LABELS[nextStep.trigger].toUpperCase()
+          : `${TRIGGER_LABELS[nextStep.trigger].toUpperCase()} + ${BEHAVIOR_LABELS[nextStep.behaviors[0] ?? 'pee']}`;
+      brainTitleLabel.text = showCompactBrainDetail
+        ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps}`
+        : `PUP BRAIN BY TRIGGER · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · NEXT: ${nextTag}`;
+    } else {
+      brainTitleLabel.text = showCompactBrainDetail
+        ? `PUP BRAIN · ${brainState.totalSteps}/${brainState.totalSteps}`
+        : `PUP BRAIN BY TRIGGER · ALL ${brainState.totalSteps} STEPS UNLOCKED`;
+    }
+
     for (let rowIndex = 0; rowIndex < triggerRows.length; rowIndex += 1) {
       const row = triggerRows[rowIndex];
       if (!row) {
@@ -972,12 +1027,10 @@ async function bootstrap(): Promise<void> {
         .lineTo(midX, barTop + BRAIN_BAR_HEIGHT + 2)
         .stroke({ width: 1.2, color: 0x94a3b8, alpha: 0.65 });
 
-      // Subtle unlock threshold tick when the next trigger is still locked
-      const nextTrigger = TRIGGER_UNLOCK_ORDER[rowIndex + 1];
+      // Subtle unlock threshold tick on the trigger currently gating the next step
       if (
         brainState.progressiveTriggersEnabled &&
-        nextTrigger &&
-        !brainState.triggers[nextTrigger].unlocked
+        nextStep?.masteryTrigger === trigger
       ) {
         const thresholdX =
           brainBarStartX + brainBarWidth * brainState.triggerUnlockThreshold;
@@ -993,11 +1046,18 @@ async function bootstrap(): Promise<void> {
         .fill({ color: 0xf8fafc });
 
       const greenPct = Math.round(greenProb * 100);
+      const unlockedBehaviorCount = triggerState.behaviors.filter(
+        (b) => b.unlocked,
+      ).length;
       if (showCompactBrainDetail) {
-        row.detailLabel.text = `${greenPct}% GOOD`;
+        row.detailLabel.text = `${greenPct}% · ${unlockedBehaviorCount}/${triggerState.behaviors.length}`;
       } else {
         const behaviorSummary = triggerState.behaviors
-          .map((b) => `${b.behavior} ${Math.round(b.probability * 100)}%`)
+          .map((b) =>
+            b.unlocked
+              ? `${b.behavior} ${Math.round(b.probability * 100)}%`
+              : `+${b.behavior}`,
+          )
           .join(' · ');
         row.detailLabel.text = `${greenPct}% · ${behaviorSummary}`;
       }
@@ -1133,19 +1193,22 @@ async function bootstrap(): Promise<void> {
   const tunerPanel = initTunerPanel({
     getTuning: () => engine.getTuning(),
     onUpdate: (partial) => {
-      const beforeUnlocked = new Set(engine.getBrainState().unlockedTriggers);
+      const beforeStepCount = engine.getBrainState().unlockedStepCount;
       const updated = engine.updateTuning(partial, audio.getCurrentTime());
       const afterBrain = engine.getBrainState();
       updateBpmReadout(engine.getBpm());
       updateRampTag(updated);
       updateProgressiveTriggersUi(updated);
       updateStreakUi(engine.getStreakState());
-      if (updated.progressiveTriggersEnabled && engine.isRunning()) {
-        for (const trigger of afterBrain.unlockedTriggers) {
-          if (!beforeUnlocked.has(trigger)) {
-            showUnlockBanner(trigger);
-            triggerBrainPulse('unlock', trigger, 1.15);
-          }
+      if (
+        updated.progressiveTriggersEnabled &&
+        engine.isRunning() &&
+        afterBrain.unlockedStepCount > beforeStepCount
+      ) {
+        const latestStep = PROGRESSION_STEPS[afterBrain.unlockedStepCount - 1];
+        if (latestStep) {
+          showUnlockBanner(latestStep);
+          triggerBrainPulse('unlock', latestStep.trigger, 1.15);
         }
       }
       if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
@@ -1213,7 +1276,7 @@ async function bootstrap(): Promise<void> {
       telemetryPanel.render();
     }
     const resetMessage = engine.getTuning().progressiveTriggersEnabled
-      ? 'Brain reset — back to Tree (50/50) with progressive unlocks reset'
+      ? 'Brain reset — back to Step 1 (Tree: SNIFF & BARK, 50/50)'
       : 'Brain reset — all triggers back to 50% Good / 50% Bad';
     setFeedback(resetMessage, 'neutral');
   });
@@ -1323,12 +1386,12 @@ async function bootstrap(): Promise<void> {
       triggerHitPulse(0xf59e0b);
     }
 
-    if (result.unlockedTriggers.length > 0) {
+    if (result.unlockedSteps.length > 0) {
       const latestUnlocked =
-        result.unlockedTriggers[result.unlockedTriggers.length - 1];
+        result.unlockedSteps[result.unlockedSteps.length - 1];
       if (latestUnlocked) {
         showUnlockBanner(latestUnlocked);
-        triggerBrainPulse('unlock', latestUnlocked, 1.15);
+        triggerBrainPulse('unlock', latestUnlocked.trigger, 1.15);
       }
     }
 

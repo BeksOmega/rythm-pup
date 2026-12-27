@@ -4,6 +4,7 @@ import {
   type BehaviorType,
   getBehaviorColor,
   getUnlockPrerequisite,
+  PROGRESSION_STEPS,
   TRIGGER_BEHAVIORS,
   TRIGGER_UNLOCK_ORDER,
   TRIGGERS,
@@ -68,5 +69,32 @@ describe('Trigger-to-behavior classification', () => {
     expect(getUnlockPrerequisite('other_dog')).toBe('tree');
     expect(getUnlockPrerequisite('person')).toBe('other_dog');
     expect(getUnlockPrerequisite('squirrel')).toBe('person');
+  });
+
+  it('defines an 8-step one-new-thing-at-a-time progression covering all 12 trigger-behavior pairs exactly once', () => {
+    expect(PROGRESSION_STEPS).toHaveLength(8);
+    expect(
+      PROGRESSION_STEPS.map((s) => [s.step, s.kind, s.trigger, s.behaviors]),
+    ).toEqual([
+      [1, 'trigger', 'tree', ['sniff', 'bark']],
+      [2, 'trigger', 'other_dog', ['sniff', 'bark']],
+      [3, 'behavior', 'tree', ['pee']],
+      [4, 'behavior', 'other_dog', ['wag']],
+      [5, 'trigger', 'person', ['wag', 'bark']],
+      [6, 'behavior', 'person', ['pee']],
+      [7, 'trigger', 'squirrel', ['sniff', 'bark']],
+      [8, 'behavior', 'squirrel', ['zoomies']],
+    ]);
+
+    const seenPairs = new Set<string>();
+    for (const step of PROGRESSION_STEPS) {
+      for (const behavior of step.behaviors) {
+        const key = `${step.trigger}:${behavior}`;
+        expect(seenPairs.has(key)).toBe(false);
+        seenPairs.add(key);
+        expect(() => getBehaviorColor(step.trigger, behavior)).not.toThrow();
+      }
+    }
+    expect(seenPairs.size).toBe(12);
   });
 });

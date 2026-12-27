@@ -531,8 +531,8 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
   });
 
-  it('progressively unlocks Other Dog, Person, and Squirrel via gameplay, records telemetry unlock events, and resets on resetBrain/restart', () => {
-    // Roll 0.9 for trigger (picks latest unlocked trigger), 0.1 for behavior (always green)
+  it('progressively unlocks all 8 trigger and behavior steps one at a time, records telemetry unlock events, and resets on resetBrain/restart', () => {
+    // Always roll 0.1 for behavior (green) and 0.9 for trigger (latest unlocked trigger)
     let call = 0;
     const engine = new RhythmGameEngine({
       initialBpm: 120, // landing beats at 0.5s, 1.5s, 2.5s, ...
@@ -552,59 +552,122 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     });
 
     engine.start(0);
+    expect(engine.getBrainState().unlockedStepCount).toBe(1);
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
 
-    // Cycle 0: Tree 0.50 -> 0.65 (no unlock yet)
+    // Cycle 0: Tree (sniff, green) 0.50 -> 0.65 (no unlock yet)
     const hit0 = engine.judgePress(0.5);
     expect(hit0.trigger).toBe('tree');
-    expect(hit0.unlockedTriggers).toEqual([]);
+    expect(hit0.behavior).toBe('sniff');
+    expect(hit0.unlockedSteps).toEqual([]);
 
-    // Cycle 1: Tree 0.65 -> 0.80 (>= 0.75) unlocks Other Dog!
+    // Cycle 1: Tree (sniff, green) 0.65 -> 0.80 (>= 0.75) -> Step 2 unlocks Other Dog (sniff, bark)!
     const hit1 = engine.judgePress(1.5);
     expect(hit1.trigger).toBe('tree');
-    expect(hit1.unlockedTriggers).toEqual(['other_dog']);
-    expect(engine.getBrainState().unlockedTriggers).toEqual([
-      'tree',
-      'other_dog',
-    ]);
+    expect(hit1.unlockedSteps).toHaveLength(1);
+    expect(hit1.unlockedSteps[0]).toMatchObject({
+      step: 2,
+      kind: 'trigger',
+      trigger: 'other_dog',
+      behaviors: ['sniff', 'bark'],
+    });
+    expect(engine.getBrainState().unlockedStepCount).toBe(2);
 
-    // Cycle 2: queued Other Dog -> wag (green), 0.50 -> 0.65
+    // Cycle 2: queued Other Dog -> sniff (green, since wag is still locked!), 0.50 -> 0.65
     const hit2 = engine.judgePress(2.5);
     expect(hit2.trigger).toBe('other_dog');
-    expect(hit2.unlockedTriggers).toEqual([]);
+    expect(hit2.behavior).toBe('sniff');
+    expect(hit2.unlockedSteps).toEqual([]);
 
-    // Cycle 3: Other Dog 0.65 -> 0.80 (>= 0.75) unlocks Person!
+    // Cycle 3: Other Dog 0.65 -> 0.80 (>= 0.75) -> Step 3 unlocks Tree + pee (good)!
     const hit3 = engine.judgePress(3.5);
     expect(hit3.trigger).toBe('other_dog');
-    expect(hit3.unlockedTriggers).toEqual(['person']);
-    expect(engine.getBrainState().unlockedTriggers).toEqual([
-      'tree',
-      'other_dog',
-      'person',
-    ]);
+    expect(hit3.unlockedSteps).toHaveLength(1);
+    expect(hit3.unlockedSteps[0]).toMatchObject({
+      step: 3,
+      kind: 'behavior',
+      trigger: 'tree',
+      behaviors: ['pee'],
+    });
+    expect(engine.getBrainState().unlockedStepCount).toBe(3);
 
-    // Cycle 4: queued Person -> wag (green), 0.50 -> 0.65
+    // Cycle 4: queued Tree (already at 0.80) -> good hit advances Step 4 (Other Dog + wag)!
     const hit4 = engine.judgePress(4.5);
-    expect(hit4.trigger).toBe('person');
-    expect(hit4.unlockedTriggers).toEqual([]);
+    expect(hit4.trigger).toBe('tree');
+    expect(hit4.unlockedSteps[0]).toMatchObject({
+      step: 4,
+      kind: 'behavior',
+      trigger: 'other_dog',
+      behaviors: ['wag'],
+    });
 
-    // Cycle 5: Person 0.65 -> 0.80 (>= 0.75) unlocks Squirrel!
+    // Cycle 5: queued Other Dog (already at 0.80) -> good hit advances Step 5 (Person: wag, bark)!
     const hit5 = engine.judgePress(5.5);
-    expect(hit5.trigger).toBe('person');
-    expect(hit5.unlockedTriggers).toEqual(['squirrel']);
-    expect(engine.getBrainState().unlockedTriggers).toEqual([
-      'tree',
-      'other_dog',
-      'person',
-      'squirrel',
-    ]);
+    expect(hit5.trigger).toBe('other_dog');
+    expect(hit5.unlockedSteps[0]).toMatchObject({
+      step: 5,
+      kind: 'trigger',
+      trigger: 'person',
+      behaviors: ['wag', 'bark'],
+    });
 
-    // Telemetry recorded all 3 unlock events in order
+    // Cycle 6: queued Person (0.50 -> 0.65, no unlock)
+    const hit6 = engine.judgePress(6.5);
+    expect(hit6.trigger).toBe('person');
+    expect(hit6.behavior).toBe('wag');
+    expect(hit6.unlockedSteps).toEqual([]);
+
+    // Cycle 7: Person (0.65 -> 0.80) -> Step 6 unlocks Person + pee (bad)!
+    const hit7 = engine.judgePress(7.5);
+    expect(hit7.trigger).toBe('person');
+    expect(hit7.unlockedSteps[0]).toMatchObject({
+      step: 6,
+      kind: 'behavior',
+      trigger: 'person',
+      behaviors: ['pee'],
+    });
+
+    // Cycle 8: queued Person (0.80 -> 0.90) -> Step 7 unlocks Squirrel (sniff, bark)!
+    const hit8 = engine.judgePress(8.5);
+    expect(hit8.trigger).toBe('person');
+    expect(hit8.unlockedSteps[0]).toMatchObject({
+      step: 7,
+      kind: 'trigger',
+      trigger: 'squirrel',
+      behaviors: ['sniff', 'bark'],
+    });
+
+    // Cycle 9: queued Squirrel (0.50 -> 0.65, no unlock)
+    const hit9 = engine.judgePress(9.5);
+    expect(hit9.trigger).toBe('squirrel');
+    expect(hit9.behavior).toBe('sniff');
+    expect(hit9.unlockedSteps).toEqual([]);
+
+    // Cycle 10: Squirrel (0.65 -> 0.80) -> Step 8 unlocks Squirrel + zoomies (bad)!
+    const hit10 = engine.judgePress(10.5);
+    expect(hit10.trigger).toBe('squirrel');
+    expect(hit10.unlockedSteps[0]).toMatchObject({
+      step: 8,
+      kind: 'behavior',
+      trigger: 'squirrel',
+      behaviors: ['zoomies'],
+    });
+    expect(engine.getBrainState().unlockedStepCount).toBe(8);
+    expect(engine.getBrainState().nextUnlockStep).toBeNull();
+
+    // Telemetry recorded all 7 unlock events (steps 2..8) with both trigger and behavior kinds
     const tel = engine.getTelemetry();
-    expect(tel.brainContext.unlockEvents.map((e) => e.trigger)).toEqual([
-      'other_dog',
-      'person',
-      'squirrel',
+    expect(tel.brainContext.unlockEvents.map((e) => e.step)).toEqual([
+      2, 3, 4, 5, 6, 7, 8,
+    ]);
+    expect(tel.brainContext.unlockEvents.map((e) => e.kind)).toEqual([
+      'trigger',
+      'behavior',
+      'behavior',
+      'trigger',
+      'behavior',
+      'trigger',
+      'behavior',
     ]);
     expect(tel.brainContext.unlockedTriggers).toEqual([
       'tree',
@@ -613,20 +676,17 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
       'squirrel',
     ]);
 
-    // resetBrain() returns unlocked progression back to Tree only
+    // resetBrain() returns unlocked progression back to Step 1 (Tree: sniff & bark)
     engine.resetBrain();
+    expect(engine.getBrainState().unlockedStepCount).toBe(1);
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
 
-    // Restarting after a run also resets unlocked progression back to Tree only
+    // Restarting after a run also resets unlocked progression and telemetry unlockEvents
     engine.updateTuning({ progressiveTriggersEnabled: false });
-    expect(engine.getBrainState().unlockedTriggers).toEqual([
-      'tree',
-      'other_dog',
-      'person',
-      'squirrel',
-    ]);
+    expect(engine.getBrainState().unlockedStepCount).toBe(8);
     engine.updateTuning({ progressiveTriggersEnabled: true });
     engine.start(10);
+    expect(engine.getBrainState().unlockedStepCount).toBe(1);
     expect(engine.getBrainState().unlockedTriggers).toEqual(['tree']);
     expect(engine.getTelemetry().brainContext.unlockEvents).toEqual([]);
   });
@@ -701,7 +761,12 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     // Cycle 1: Hit Tree (65% -> 80% >= 75%) unlocks Other Dog -> nextTrigger immediately queues other_dog!
     expect(engine.getVisualState(1.25).trigger).toBe('tree');
     const unlockHit = engine.judgePress(1.5);
-    expect(unlockHit.unlockedTriggers).toEqual(['other_dog']);
+    expect(unlockHit.unlockedSteps).toHaveLength(1);
+    expect(unlockHit.unlockedSteps[0]).toMatchObject({
+      step: 2,
+      kind: 'trigger',
+      trigger: 'other_dog',
+    });
     expect(engine.getVisualState(1.75).nextTrigger).toBe('other_dog');
 
     // Reset Brain mid-run clears queued other_dog and re-rolls from unlocked pool (tree only)

@@ -169,17 +169,18 @@ function renderBpmBands(
 
 function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
   if (!brainContext.progressiveTriggersEnabled) {
-    return `All ${TRIGGER_UNLOCK_ORDER.length} active (Progressive Off)`;
+    return `All ${brainContext.totalSteps} steps active (Progressive Off)`;
   }
-  const eventByTrigger = new Map(
-    brainContext.unlockEvents.map((event) => [event.trigger, event]),
-  );
-  const parts = brainContext.unlockedTriggers.map((trigger) => {
-    const label = TRIGGER_LABELS[trigger];
-    const event = eventByTrigger.get(trigger);
-    return event ? `${label} (b${Math.round(event.beat)})` : label;
-  });
-  return `${parts.join(' → ')} (${brainContext.unlockedTriggers.length}/${TRIGGER_UNLOCK_ORDER.length})`;
+  const stepText = `Step ${brainContext.unlockedStepCount}/${brainContext.totalSteps}`;
+  const next = brainContext.nextUnlockStep;
+  if (!next) {
+    return `${stepText} · All unlocked`;
+  }
+  const nextLabel =
+    next.kind === 'trigger'
+      ? TRIGGER_LABELS[next.trigger]
+      : `${TRIGGER_LABELS[next.trigger]} → ${BEHAVIOR_LABELS[next.behaviors[0] ?? 'pee']}`;
+  return `${stepText} · Next: ${nextLabel}`;
 }
 
 function renderTriggerBreakdown(
@@ -206,9 +207,12 @@ function renderTriggerBreakdown(
     name.textContent = TRIGGER_LABELS[trigger];
 
     if (info.unlocked) {
+      const unlockedBehaviorCount = info.behaviors.filter(
+        (b) => b.unlocked,
+      ).length;
       const prob = document.createElement('span');
       prob.className = 'tel-trigger-prob';
-      prob.textContent = `G ${greenPct}% / R ${redPct}% (${info.spawnedCount}x)`;
+      prob.textContent = `G ${greenPct}% / R ${redPct}% · ${unlockedBehaviorCount}/${info.behaviors.length} (${info.spawnedCount}x)`;
       head.append(name, prob);
     } else {
       const prereq = getUnlockPrerequisite(trigger);
@@ -233,9 +237,14 @@ function renderTriggerBreakdown(
     chips.className = 'tel-trigger-behaviors';
     for (const entry of info.behaviors) {
       const chip = document.createElement('span');
-      chip.className = `tel-behavior-chip ${entry.color === 'green' ? 'is-green' : 'is-red'}`;
-      const pct = Math.round(entry.probability * 100);
-      chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} ${pct}%`;
+      if (entry.unlocked) {
+        chip.className = `tel-behavior-chip ${entry.color === 'green' ? 'is-green' : 'is-red'}`;
+        const pct = Math.round(entry.probability * 100);
+        chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} ${pct}%`;
+      } else {
+        chip.className = 'tel-behavior-chip is-locked';
+        chip.textContent = `${BEHAVIOR_LABELS[entry.behavior]} LOCKED`;
+      }
       chips.appendChild(chip);
     }
 
