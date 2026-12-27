@@ -145,6 +145,14 @@ export function formatNextUnlockLabel(step: ProgressionStep): string {
     : `${TRIGGER_LABELS[step.trigger]} → ${BEHAVIOR_LABELS[step.behaviors[0]]}`;
 }
 
+/** Label of the behavior being practiced on a behavior step, followed by a space, else ''. */
+export function formatPracticeTarget(unlockedStepCount: number): string {
+  const step = PROGRESSION_STEPS[unlockedStepCount - 1];
+  return step?.kind === 'behavior'
+    ? `${BEHAVIOR_LABELS[step.behaviors[0]]} `
+    : '';
+}
+
 export function formatLockedTriggerLabel(
   trigger: TriggerType,
   thresholdPct: number,

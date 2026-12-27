@@ -35,6 +35,8 @@ export type {
 export const HIT_WINDOW_MS = 120;
 
 const WINDOW_EPSILON_MS = 1e-6;
+/** Number of non-spotlight breather cycles between guaranteed behavior spotlight spawns. */
+const BEHAVIOR_SPOTLIGHT_BREATHER_CYCLES = 4;
 
 export type BoxColor = 'neutral' | ActiveBoxColor;
 
@@ -193,6 +195,7 @@ export class RhythmGameEngine {
     trigger: TriggerType;
     behavior: BehaviorType;
   }> = [];
+  private nonSpotlightCyclesSinceTarget = 0;
   private score = 0;
   private runStartTimeSec = 0;
   private lastSpeedUpStep = 0;
@@ -338,6 +341,7 @@ export class RhythmGameEngine {
       this.tuning.progressiveTriggersEnabled
     ) {
       this.showcaseQueue = [];
+      this.nonSpotlightCyclesSinceTarget = 0;
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
     }
 
@@ -770,6 +774,7 @@ export class RhythmGameEngine {
 
   private clearShowcaseState(): void {
     this.showcaseQueue = [];
+    this.nonSpotlightCyclesSinceTarget = 0;
     this.nextTrigger = null;
   }
 
@@ -791,6 +796,7 @@ export class RhythmGameEngine {
   }
 
   private enqueueShowcaseStep(step: ProgressionStep): void {
+    this.nonSpotlightCyclesSinceTarget = 0;
     for (const behavior of step.behaviors) {
       this.showcaseQueue.push({
         trigger: step.trigger,
@@ -822,10 +828,19 @@ export class RhythmGameEngine {
     let behavior: BehaviorType;
     let color: ActiveBoxColor;
 
+    const activeSpotlight = this.brain.getBehaviorSpotlightTarget();
+
     const showcase = this.showcaseQueue.shift();
     if (showcase) {
       trigger = showcase.trigger;
       behavior = showcase.behavior;
+      color = getBehaviorColor(trigger, behavior);
+    } else if (
+      activeSpotlight &&
+      this.nonSpotlightCyclesSinceTarget >= BEHAVIOR_SPOTLIGHT_BREATHER_CYCLES
+    ) {
+      trigger = activeSpotlight.trigger;
+      behavior = activeSpotlight.behavior;
       color = getBehaviorColor(trigger, behavior);
     } else {
       trigger =
@@ -838,10 +853,28 @@ export class RhythmGameEngine {
       color = reaction.color;
     }
 
+    if (activeSpotlight) {
+      const matchedTarget =
+        trigger === activeSpotlight.trigger &&
+        behavior === activeSpotlight.behavior;
+      this.nonSpotlightCyclesSinceTarget = matchedTarget
+        ? 0
+        : this.nonSpotlightCyclesSinceTarget + 1;
+    } else {
+      this.nonSpotlightCyclesSinceTarget = 0;
+    }
+
     const upcomingShowcase = this.showcaseQueue[0];
-    this.nextTrigger = upcomingShowcase
-      ? upcomingShowcase.trigger
-      : this.brain.chooseTrigger();
+    if (upcomingShowcase) {
+      this.nextTrigger = upcomingShowcase.trigger;
+    } else if (
+      activeSpotlight &&
+      this.nonSpotlightCyclesSinceTarget >= BEHAVIOR_SPOTLIGHT_BREATHER_CYCLES
+    ) {
+      this.nextTrigger = activeSpotlight.trigger;
+    } else {
+      this.nextTrigger = this.brain.chooseTrigger();
+    }
 
     this.brain.markBehaviorSeen(trigger, behavior);
 

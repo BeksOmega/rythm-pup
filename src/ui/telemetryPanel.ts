@@ -2,6 +2,7 @@ import {
   BEHAVIOR_LABELS,
   formatLockedTriggerLabel,
   formatNextUnlockLabel,
+  formatPracticeTarget,
   TRIGGER_LABELS,
   TRIGGERS,
   type TriggerType,
@@ -182,7 +183,7 @@ function formatUnlockSummary(brainContext: BrainContextSnapshot): string {
     brainContext.stepPracticeRequired > 0 &&
     brainContext.stepPracticeCount < brainContext.stepPracticeRequired
   ) {
-    return `${stepText} · Practice ${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
+    return `${stepText} · Practice ${formatPracticeTarget(brainContext.unlockedStepCount)}${brainContext.stepPracticeCount}/${brainContext.stepPracticeRequired} · Next: ${nextLabel}`;
   }
   return `${stepText} · Next: ${nextLabel}`;
 }

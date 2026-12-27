@@ -443,3 +443,167 @@ describe('RhythmGameEngine streak, death, and restart', () => {
     expect(engine.getBpm()).toBe(80);
   });
 });
+
+describe('Behavior step spotlight practice gating', () => {
+  it('gates Step 6 on 3 avoided Person -> PEE beats, schedules breather-spaced spotlights without distorting probabilities, and turns off spotlighting once practice completes', () => {
+    let rngValue = 0.0;
+    const engine = new RhythmGameEngine({
+      initialBpm: 120, // 0.5s/beat -> 1.0s per 2-beat cycle
+      random: () => rngValue,
+      brainOptions: {
+        greenReinforcementStep: 0.3, // single good hit reaches 0.80 (>= 0.75)
+      },
+      tuning: {
+        autoSpeedUpEnabled: false,
+        progressiveTriggersEnabled: true,
+        triggerUnlockThresholdPct: 75,
+        startingStreak: 50,
+        maxStreak: 100,
+      },
+    });
+
+    engine.start(0);
+    let cycle = 0;
+    const playCycle = (pressOnRed = false) => {
+      const vis = engine.getVisualState(cycle + 0.25);
+      const result =
+        vis.boxColor === 'green' || pressOnRed
+          ? engine.judgePress(cycle + 0.5)
+          : engine.update(cycle + 0.7);
+      cycle += 1;
+      return { vis, result };
+    };
+
+    // Advance Steps 1 -> 6 using deterministic RNG
+    // Step 1 -> 2 (Tree -> sniff)
+    expect(playCycle().result.unlockedStep?.step).toBe(2);
+    // Step 2 -> 3 (Other Dog: showcase sniff, showcase bark, then sniff)
+    playCycle(); // other_dog -> sniff
+    rngValue = 0.9;
+    playCycle(); // other_dog -> bark (pre-rolls other_dog)
+    rngValue = 0.0;
+    expect(playCycle().result.unlockedStep?.step).toBe(3);
+
+    // Step 3 (Tree -> pee): Tree -> sniff breathers must not advance practice; Tree greenProbability stays intact
+    const treeGreenBeforeStep3 =
+      engine.getBrainState().triggers.tree.greenProbability;
+    expect(treeGreenBeforeStep3).toBe(0.8);
+    let step4Unlocked = false;
+    let treePeeHits = 0;
+    while (!step4Unlocked && cycle < 30) {
+      const { vis, result } = playCycle();
+      if (vis.trigger === 'tree' && vis.behavior === 'pee') {
+        treePeeHits += 1;
+      } else {
+        expect(result.unlockedStep).toBeNull();
+      }
+      if (result.unlockedStep?.step === 4) {
+        step4Unlocked = true;
+      }
+    }
+    expect(step4Unlocked).toBe(true);
+    expect(treePeeHits).toBe(3);
+
+    // Step 4 (Other Dog -> wag): unrelated behaviors must not advance practice
+    rngValue = 0.0;
+    let step5Unlocked = false;
+    let otherDogWagHits = 0;
+    while (!step5Unlocked && cycle < 60) {
+      const { vis, result } = playCycle();
+      if (vis.trigger === 'other_dog' && vis.behavior === 'wag') {
+        otherDogWagHits += 1;
+      } else {
+        expect(result.unlockedStep).toBeNull();
+      }
+      if (result.unlockedStep?.step === 5) {
+        step5Unlocked = true;
+      }
+    }
+    expect(step5Unlocked).toBe(true);
+    expect(otherDogWagHits).toBe(3);
+
+    // Step 5 (Person: wag, bark): unrelated Tree hits do not advance Step 5
+    expect(playCycle().vis).toMatchObject({
+      trigger: 'person',
+      behavior: 'wag',
+    });
+    rngValue = 0.0; // nextTrigger -> tree
+    expect(playCycle().vis).toMatchObject({
+      trigger: 'person',
+      behavior: 'bark',
+    });
+    const treeDuringStep5 = playCycle();
+    expect(treeDuringStep5.vis.trigger).toBe('tree');
+    expect(engine.getBrainState().stepPracticeCount).toBe(2);
+    // Switch RNG to roll Person -> wag and unlock Step 6
+    rngValue = 0.9;
+    playCycle(); // consumes tree, pre-rolls person
+    rngValue = 0.0;
+    expect(playCycle().result.unlockedStep?.step).toBe(6);
+
+    // Step 6 (Person -> pee [bad]): Person greenProbability must not drop on unlock
+    const personGreenOnStep6Unlock =
+      engine.getBrainState().triggers.person.greenProbability;
+    expect(personGreenOnStep6Unlock).toBe(0.9);
+
+    // Hit Person -> pee ONCE on showcase to dip Person greenProbability below 75% (0.90 -> 0.72),
+    // then verify routine Person -> wag hits do NOT advance Step 6 practice,
+    // spotlighted Person -> pee cycles are separated by breather cycles,
+    // and spotlighting turns off immediately once 3 Person -> pee avoids finish (even before mastery returns >= 75%).
+    const showcaseHit = playCycle(true);
+    expect(showcaseHit.vis).toMatchObject({
+      trigger: 'person',
+      behavior: 'pee',
+      boxColor: 'red',
+    });
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.72);
+    expect(engine.getBrainState().stepPracticeCount).toBe(0);
+
+    // Keep RNG rolling tree -> sniff on normal cycles so Person -> pee can only appear via spotlighting
+    rngValue = 0.0;
+    const spotlightCycles: number[] = [];
+    while (engine.getBrainState().stepPracticeCount < 3 && cycle < 100) {
+      const cycleBefore = cycle;
+      const { vis, result } = playCycle();
+      if (vis.trigger === 'person' && vis.behavior === 'pee') {
+        spotlightCycles.push(cycleBefore);
+      }
+      // Step 7 cannot unlock yet because Person greenProbability is 0.72 (< 0.75)
+      expect(result.unlockedStep).toBeNull();
+    }
+
+    // 3 spotlighted Person -> pee avoids completed, each separated by at least 1 breather cycle
+    expect(spotlightCycles).toHaveLength(3);
+    for (let i = 1; i < spotlightCycles.length; i += 1) {
+      expect(
+        (spotlightCycles[i] ?? 0) - (spotlightCycles[i - 1] ?? 0),
+      ).toBeGreaterThan(1);
+    }
+    expect(engine.getBrainState().stepPracticeCount).toBe(3);
+    expect(engine.getBrainState().unlockedStepCount).toBe(6);
+    // Person's learned green probability was not altered by spotlight spawns
+    expect(engine.getBrainState().triggers.person.greenProbability).toBe(0.72);
+
+    // Once stepPracticeCount reaches 3, spotlighting turns off immediately (6 normal cycles with rng=0.0 stay tree -> sniff)
+    for (let i = 0; i < 6; i += 1) {
+      const { vis } = playCycle();
+      expect(vis.trigger).toBe('tree');
+      expect(vis.behavior).toBe('sniff');
+    }
+
+    // Now roll Person -> wag once to restore mastery (0.72 -> 0.90 >= 0.75) and unlock Step 7
+    rngValue = 0.9;
+    playCycle(); // pre-rolls person
+    rngValue = 0.0;
+    const step7Unlock = playCycle();
+    expect(step7Unlock.vis).toMatchObject({
+      trigger: 'person',
+      behavior: 'wag',
+    });
+    expect(step7Unlock.result.unlockedStep).toMatchObject({
+      step: 7,
+      kind: 'trigger',
+      trigger: 'squirrel',
+    });
+  });
+});
