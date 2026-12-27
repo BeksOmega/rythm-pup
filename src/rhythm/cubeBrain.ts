@@ -204,6 +204,13 @@ export class CubeBrain {
     return false;
   }
 
+  isFinalStepPracticed(): boolean {
+    return (
+      this.unlockedStepCount >= PROGRESSION_STEPS.length &&
+      this.stepPracticeCount >= STEP_PRACTICE_JUDGMENTS_REQUIRED
+    );
+  }
+
   getUnlockedTriggers(): TriggerType[] {
     return TRIGGERS.filter((trigger) => this.isTriggerUnlocked(trigger));
   }
@@ -617,13 +624,15 @@ export class CubeBrain {
   }
 
   private recordStepPractice(trigger: TriggerType): void {
-    const required = this.getStepPracticeRequired();
-    if (required <= 0) {
+    if (!this.progressiveTriggersEnabled || this.unlockedStepCount <= 1) {
       return;
     }
     const currentStep = PROGRESSION_STEPS[this.unlockedStepCount - 1];
     if (currentStep?.trigger === trigger) {
-      this.stepPracticeCount = Math.min(required, this.stepPracticeCount + 1);
+      this.stepPracticeCount = Math.min(
+        STEP_PRACTICE_JUDGMENTS_REQUIRED,
+        this.stepPracticeCount + 1,
+      );
     }
   }
 

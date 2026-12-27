@@ -1477,14 +1477,12 @@ async function bootstrap(): Promise<void> {
       showUnlockBanner(tick.unlockedStep);
     }
 
-    if (engine.isRunning()) {
-      updateRampTag(
-        engine.getTuning(),
-        tick.inBreather,
-        tick.stepBpmCeiling,
-        tick.currentBpm,
-      );
-    }
+    updateRampTag(
+      engine.getTuning(),
+      tick.inBreather,
+      tick.stepBpmCeiling,
+      tick.currentBpm,
+    );
 
     if (tick.bpmChanged) {
       updateBpmReadout(tick.currentBpm);

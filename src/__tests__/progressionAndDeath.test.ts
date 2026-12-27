@@ -540,9 +540,7 @@ describe('RhythmGameEngine sawtooth tempo relief & step-scoped BPM ceilings', ()
 
     engine.start(0);
 
-    // Advance to beat 6 (3 speed-ups: 80 -> 85 -> 90 -> 95 BPM) while hitting greens at beats 1 and 3
-    // Wait: hit beat 1 first (56%), then let beats 2..5 pass? Avoid missing green by using red-free timing:
-    // Actually hit beat 1 (56%), then at beat 2 (85 BPM), beat 3 hit (62% -> unlocks Step 2!)
+    // Hit green at beat 1 (56%), ramp 80 -> 85 at beat 2, then hit green at beat 3 (62%, unlocks Step 2)
     engine.update(engine.clock.getTimeForBeat(0.5));
     const hit1 = engine.judgePress(engine.clock.getTimeForBeat(1));
     expect(hit1.outcome).toBe('hit');

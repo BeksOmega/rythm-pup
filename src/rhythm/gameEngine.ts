@@ -7,7 +7,6 @@ import {
   type CubeBrainOptions,
   type CubeBrainState,
   type ProgressionStep,
-  STEP_PRACTICE_JUDGMENTS_REQUIRED,
   type TriggerType,
 } from './cubeBrain';
 import { type StreakState, StreakTracker } from './streakTracker';
@@ -208,7 +207,6 @@ export class RhythmGameEngine {
   private pendingReliefCycleIndex: number | null = null;
   private pendingReliefDipBpm = 0;
   private breatherEndCycleIndex: number | null = null;
-  private finalStepPracticeCount = 0;
   private peakBpm: number;
   private deathReason: DeathReason | null = null;
   private finalStats: RunStats | null = null;
@@ -280,7 +278,6 @@ export class RhythmGameEngine {
     this.brain.reset();
     this.clearShowcaseState();
     this.clearTempoReliefState();
-    this.finalStepPracticeCount = 0;
   }
 
   getBpm(): number {
@@ -354,7 +351,6 @@ export class RhythmGameEngine {
     ) {
       this.showcaseQueue = [];
       this.clearTempoReliefState();
-      this.finalStepPracticeCount = 0;
       this.brain.setProgressiveTriggers(this.tuning.progressiveTriggersEnabled);
     }
     if (previous.autoSpeedUpEnabled && !this.tuning.autoSpeedUpEnabled) {
@@ -400,7 +396,6 @@ export class RhythmGameEngine {
     this.previousCycle = null;
     this.clearShowcaseState();
     this.clearTempoReliefState();
-    this.finalStepPracticeCount = 0;
     this.brain.reset();
     this.streakTracker.reset(this.tuning);
     this.telemetry = new RunTelemetryTracker(
@@ -424,7 +419,6 @@ export class RhythmGameEngine {
     this.clock.setBpm(this.tuning.startingBpm, 0);
     this.clearShowcaseState();
     this.clearTempoReliefState();
-    this.finalStepPracticeCount = 0;
     this.status = 'idle';
   }
 
@@ -528,15 +522,8 @@ export class RhythmGameEngine {
       }
 
       if (this.breatherEndCycleIndex !== null) {
-        if (
-          currentCycleIndex < this.breatherEndCycleIndex ||
-          this.showcaseQueue.length > 0
-        ) {
-          this.lastSpeedUpStep = this.computeSpeedUpStep(timeSec);
-        } else {
-          this.lastSpeedUpStep = this.computeSpeedUpStepAtCycle(
-            this.breatherEndCycleIndex,
-          );
+        this.lastSpeedUpStep = this.computeSpeedUpStep(timeSec);
+        if (!this.isInBreather(currentCycleIndex)) {
           this.breatherEndCycleIndex = null;
         }
       }
@@ -655,7 +642,6 @@ export class RhythmGameEngine {
         );
       }
       if (cycle.color === 'green') {
-        this.recordFinalStepPractice(cycle.trigger, unlockedStep);
         this.score += 1;
         outcome = 'hit';
         streakDelta = this.streakTracker.recordGreenHit().delta;
@@ -771,8 +757,6 @@ export class RhythmGameEngine {
         Math.max(0, expired.beatFloat),
         timeSec - this.runStartTimeSec,
       );
-    } else {
-      this.recordFinalStepPractice(expired.cycle.trigger, null);
     }
 
     const res = this.streakTracker.recordRedAvoid();
@@ -827,27 +811,14 @@ export class RhythmGameEngine {
     return Math.floor(beatFloat / this.tuning.bpmIncreaseInterval);
   }
 
-  private computeSpeedUpStepAtCycle(cycleIndex: number): number {
-    const boundaryBeat = Math.max(0, cycleIndex * 2);
-    if (this.tuning.bpmIncreaseUnit === 'seconds') {
-      const boundaryTimeSec = this.clock.getTimeForBeat(boundaryBeat);
-      const elapsedSec = Math.max(0, boundaryTimeSec - this.runStartTimeSec);
-      return Math.floor((elapsedSec + 1e-9) / this.tuning.bpmIncreaseInterval);
-    }
-    return Math.floor(boundaryBeat / this.tuning.bpmIncreaseInterval);
-  }
-
   private getActiveStepCeiling(): number | null {
-    if (!this.tuning.progressiveTriggersEnabled) {
-      return null;
-    }
-    const brainState = this.brain.getState();
     if (
-      brainState.unlockedStepCount >= PROGRESSION_STEPS.length &&
-      this.finalStepPracticeCount >= STEP_PRACTICE_JUDGMENTS_REQUIRED
+      !this.tuning.progressiveTriggersEnabled ||
+      this.brain.isFinalStepPracticed()
     ) {
       return null;
     }
+    const brainState = this.brain.getState();
     const activeStep = PROGRESSION_STEPS[brainState.unlockedStepCount - 1];
     if (!activeStep) {
       return null;
@@ -873,27 +844,6 @@ export class RhythmGameEngine {
     this.breatherEndCycleIndex = null;
   }
 
-  private recordFinalStepPractice(
-    trigger: TriggerType,
-    unlockedStep: ProgressionStep | null,
-  ): void {
-    if (
-      unlockedStep !== null ||
-      !this.tuning.progressiveTriggersEnabled ||
-      this.finalStepPracticeCount >= STEP_PRACTICE_JUDGMENTS_REQUIRED
-    ) {
-      return;
-    }
-    const finalStep = PROGRESSION_STEPS[PROGRESSION_STEPS.length - 1];
-    if (
-      finalStep &&
-      trigger === finalStep.trigger &&
-      this.brain.getState().unlockedStepCount >= PROGRESSION_STEPS.length
-    ) {
-      this.finalStepPracticeCount += 1;
-    }
-  }
-
   private triggerDeath(reason: DeathReason, timeSec: number): void {
     const beatsElapsed = Math.max(0, this.clock.getBeatPosition(timeSec));
     this.telemetry.recordDeath({
@@ -912,7 +862,6 @@ export class RhythmGameEngine {
     });
     this.clearShowcaseState();
     this.clearTempoReliefState();
-    this.finalStepPracticeCount = 0;
     this.status = 'dead';
     this.clock.stop();
   }
@@ -932,9 +881,7 @@ export class RhythmGameEngine {
       const nextCycleIndex = Math.floor(Math.floor(Math.max(0, beat)) / 2) + 1;
       const baseRelief = this.tuning.unlockReliefBpm;
       const reliefDip =
-        baseRelief > 0 && step.kind === 'behavior'
-          ? Math.round(baseRelief * 1.5)
-          : baseRelief;
+        step.kind === 'behavior' ? Math.round(baseRelief * 1.5) : baseRelief;
       if (reliefDip > 0) {
         this.pendingReliefDipBpm = Math.max(
           this.pendingReliefDipBpm,
@@ -948,12 +895,10 @@ export class RhythmGameEngine {
         this.showcaseQueue.length,
         this.tuning.unlockBreatherCycles,
       );
-      if (breatherDurationCycles > 0) {
-        this.breatherEndCycleIndex = Math.max(
-          this.breatherEndCycleIndex ?? 0,
-          nextCycleIndex + breatherDurationCycles,
-        );
-      }
+      this.breatherEndCycleIndex = Math.max(
+        this.breatherEndCycleIndex ?? 0,
+        nextCycleIndex + breatherDurationCycles,
+      );
     }
     this.telemetry.recordUnlock({
       step: step.step,

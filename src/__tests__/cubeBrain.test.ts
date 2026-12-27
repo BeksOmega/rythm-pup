@@ -514,12 +514,26 @@ describe('CubeBrain', () => {
     });
     expect(brain.getState().unlockedStepCount).toBe(8);
     expect(brain.getState().nextUnlockStep).toBeNull();
+    expect(brain.getState().stepPracticeRequired).toBe(0);
+    expect(brain.isFinalStepPracticed()).toBe(false);
     expect(sampleAllRolls('squirrel')).toEqual(
       new Set(['sniff', 'zoomies', 'bark']),
     );
 
-    // Reset restores unlocks back to Step 1 (Tree: sniff & bark only)
+    // Final step keeps counting practice on Squirrel while reporting stepPracticeRequired === 0
+    expect(brain.reinforce('tree', 'sniff')).toBeNull();
+    expect(brain.isFinalStepPracticed()).toBe(false);
+    expect(brain.reinforce('squirrel', 'sniff')).toBeNull();
+    expect(brain.recordAvoidedRed('squirrel', 'zoomies')).toBeNull();
+    expect(brain.isFinalStepPracticed()).toBe(false);
+    expect(brain.reinforce('squirrel', 'sniff')).toBeNull();
+    expect(brain.isFinalStepPracticed()).toBe(true);
+    expect(brain.getState().stepPracticeRequired).toBe(0);
+    expect(brain.getState().stepPracticeCount).toBe(0);
+
+    // Reset restores unlocks back to Step 1 (Tree: sniff & bark only) and clears final-step practice
     brain.reset();
+    expect(brain.isFinalStepPracticed()).toBe(false);
     expect(brain.getState().unlockedStepCount).toBe(1);
     expect(brain.getUnlockedTriggers()).toEqual(['tree']);
     expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'bark']);
