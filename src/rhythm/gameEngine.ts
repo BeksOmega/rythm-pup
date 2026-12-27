@@ -416,6 +416,7 @@ export class RhythmGameEngine {
     this.clock.setBpm(this.tuning.startingBpm, startTimeSec);
     this.clock.start(startTimeSec);
     this.peakBpm = this.clock.getBpm();
+    this.nextTrigger = this.brain.chooseTrigger();
   }
 
   stop(): void {
@@ -572,6 +573,30 @@ export class RhythmGameEngine {
       avoidedRedDelta: avoidedRed?.delta ?? 0,
       unlockedStep: avoidedRed?.unlockedStep ?? null,
     });
+  }
+
+  /**
+   * Read-only lookup returning the active or upcoming trigger for a 2-beat cycle
+   * (where even beat `2 * cycleIndex` is the jump beat), or `null` if unavailable.
+   * Safe for the audio lookahead scheduler: never mutates cycles, brain, or telemetry.
+   */
+  getTriggerForCycle(cycleIndex: number): TriggerType | null {
+    if (!this.isRunning() || !Number.isInteger(cycleIndex) || cycleIndex < 0) {
+      return null;
+    }
+
+    const existing = this.findCycle(cycleIndex);
+    if (existing) {
+      return existing.trigger;
+    }
+
+    const expectedNextCycleIndex =
+      this.currentCycle === null ? 0 : this.currentCycle.index + 1;
+    if (cycleIndex === expectedNextCycleIndex) {
+      return this.peekNextTrigger();
+    }
+
+    return null;
   }
 
   /**
@@ -940,6 +965,20 @@ export class RhythmGameEngine {
     return null;
   }
 
+  private peekNextTrigger(): TriggerType | null {
+    const queued = this.showcaseQueue[0];
+    if (queued) {
+      return queued.trigger;
+    }
+    if (
+      this.nextTrigger !== null &&
+      this.brain.isTriggerUnlocked(this.nextTrigger)
+    ) {
+      return this.nextTrigger;
+    }
+    return null;
+  }
+
   private getOrCreateCycle(cycleIndex: number): CycleState {
     const existing = this.findCycle(cycleIndex);
     if (existing) {
@@ -964,11 +1003,7 @@ export class RhythmGameEngine {
       behavior = activeSpotlight.behavior;
       color = getBehaviorColor(trigger, behavior);
     } else {
-      trigger =
-        this.nextTrigger !== null &&
-        this.brain.isTriggerUnlocked(this.nextTrigger)
-          ? this.nextTrigger
-          : this.brain.chooseTrigger();
+      trigger = this.peekNextTrigger() ?? this.brain.chooseTrigger();
       const reaction = this.brain.chooseBehavior(trigger);
       behavior = reaction.behavior;
       color = reaction.color;

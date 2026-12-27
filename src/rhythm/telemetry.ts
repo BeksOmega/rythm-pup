@@ -584,7 +584,7 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-function getDefaultStorage(): StorageLike | null {
+export function getDefaultStorage(): StorageLike | null {
   try {
     return globalThis.localStorage ?? null;
   } catch {

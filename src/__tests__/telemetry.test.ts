@@ -5,19 +5,8 @@ import {
   getBpmBandId,
   MAX_RUN_HISTORY,
   RunHistoryStore,
-  type StorageLike,
 } from '../rhythm/telemetry';
-import { createSequenceRandom } from './helpers';
-
-function createMemoryStorage(): StorageLike {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-  };
-}
+import { createMemoryStorage, createSequenceRandom } from './helpers';
 
 describe('computeTimingMetrics & BPM band helpers', () => {
   it('computes mean signed offset, population std dev, p90 absolute offset, and last hit offset', () => {

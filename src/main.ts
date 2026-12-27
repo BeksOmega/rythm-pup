@@ -180,6 +180,8 @@ async function bootstrap(): Promise<void> {
   const progressiveTriggersToggleBtn = getRequiredElement<HTMLButtonElement>(
     'progressive-triggers-toggle-btn',
   );
+  const muteToggleBtn =
+    getRequiredElement<HTMLButtonElement>('mute-toggle-btn');
   const unlockBanner = getRequiredElement<HTMLDivElement>('unlock-banner');
   const unlockBannerEyebrow = getRequiredElement<HTMLSpanElement>(
     'unlock-banner-eyebrow',
@@ -224,7 +226,9 @@ async function bootstrap(): Promise<void> {
     getRequiredElement<HTMLButtonElement>('gameover-tuner-btn');
 
   const engine = new RhythmGameEngine({ initialBpm: DEFAULT_BPM });
-  const audio = new MetronomeAudio(engine.clock);
+  const audio = new MetronomeAudio(engine.clock, {
+    getTriggerForCycle: (cycleIndex) => engine.getTriggerForCycle(cycleIndex),
+  });
 
   const app = new Application();
   const [, iconTextures] = await Promise.all([
@@ -722,6 +726,7 @@ async function bootstrap(): Promise<void> {
       UNLOCK_BANNER_DURATION_MS,
     );
     triggerBrainPulse('unlock', step.trigger, 1.15);
+    audio.playSfx('unlock');
   };
 
   const triggerHitPulse = (color: number): void => {
@@ -943,6 +948,12 @@ async function bootstrap(): Promise<void> {
     progressiveTriggersToggleBtn.classList.toggle('is-active', enabled);
   };
 
+  const updateMuteUi = (): void => {
+    const muted = audio.isMuted();
+    muteToggleBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
+    muteToggleBtn.classList.toggle('is-muted', muted);
+  };
+
   const updateBpmReadout = (bpm: number): void => {
     const rounded = Math.round(bpm);
     bpmValue.textContent = `${rounded} BPM`;
@@ -1006,6 +1017,7 @@ async function bootstrap(): Promise<void> {
 
   const showGameOver = (stats: RunStats): void => {
     audio.stop();
+    audio.playSfx('game-over');
     hideUnlockBanner();
     diedAtPerfMs = performance.now();
     updateControlsUi(false);
@@ -1096,6 +1108,7 @@ async function bootstrap(): Promise<void> {
   updateRampTag(engine.getTuning());
   updateProgressiveTriggersUi(engine.getTuning());
   updateStreakUi(engine.getStreakState());
+  updateMuteUi();
 
   // Start / Stop button (creates/resumes AudioContext inside user gesture)
   toggleBtn.addEventListener('click', () => {
@@ -1158,6 +1171,13 @@ async function bootstrap(): Promise<void> {
     );
   });
 
+  // Toggle Mute (silences master GainNode without suspending AudioContext)
+  muteToggleBtn.addEventListener('click', () => {
+    muteToggleBtn.blur();
+    audio.toggleMuted();
+    updateMuteUi();
+  });
+
   // Live BPM slider
   bpmSlider.addEventListener('input', () => {
     const requestedBpm = Number(bpmSlider.value);
@@ -1216,6 +1236,10 @@ async function bootstrap(): Promise<void> {
 
     const feedback = formatJudgment(result);
     setFeedback(feedback.text, feedback.tone);
+
+    if (result.outcome !== 'duplicate') {
+      audio.playSfx(result.outcome);
+    }
 
     if (result.outcome === 'hit') {
       triggerBrainPulse('green', result.trigger);
@@ -1309,6 +1333,7 @@ async function bootstrap(): Promise<void> {
     // Advance time-driven mechanics: missed greens, avoided reds, BPM ramp-up, death
     const tick = engine.update(nowSec);
     if (tick.missedGreenBeat !== null && tick.missedTrigger !== null) {
+      audio.playSfx('missed-green');
       const triggerLabel = TRIGGER_LABELS[tick.missedTrigger];
       const behaviorLabel = tick.missedBehavior
         ? BEHAVIOR_LABELS[tick.missedBehavior]
@@ -1324,16 +1349,19 @@ async function bootstrap(): Promise<void> {
       );
       triggerBrainPulse('warn', tick.missedTrigger, 0.65);
       updateStreakUi(tick.streak);
-    } else if (tick.avoidedRedBeat !== null && tick.avoidedRedDelta > 0) {
-      updateStreakUi(tick.streak);
-      const context =
-        tick.avoidedTrigger && tick.avoidedBehavior
-          ? ` ${TRIGGER_LABELS[tick.avoidedTrigger]} → ${BEHAVIOR_LABELS[tick.avoidedBehavior]} ·`
-          : '';
-      setFeedback(
-        `Nice avoid!${context} Streak +${tick.avoidedRedDelta}`,
-        'hit',
-      );
+    } else if (tick.avoidedRedBeat !== null) {
+      audio.playSfx('avoided-red');
+      if (tick.avoidedRedDelta > 0) {
+        updateStreakUi(tick.streak);
+        const context =
+          tick.avoidedTrigger && tick.avoidedBehavior
+            ? ` ${TRIGGER_LABELS[tick.avoidedTrigger]} → ${BEHAVIOR_LABELS[tick.avoidedBehavior]} ·`
+            : '';
+        setFeedback(
+          `Nice avoid!${context} Streak +${tick.avoidedRedDelta}`,
+          'hit',
+        );
+      }
     }
 
     if (tick.unlockedStep) {
@@ -1343,6 +1371,7 @@ async function bootstrap(): Promise<void> {
     updateRampTag(engine.getTuning(), tick.inBreather, tick.stepBpmCeiling);
 
     if (tick.bpmChanged) {
+      audio.playSfx('bpm-up');
       updateBpmReadout(tick.currentBpm);
       triggerBpmFlash(tick.tempoDirection);
       if (tick.missedGreenBeat === null) {
