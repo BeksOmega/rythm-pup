@@ -7,8 +7,7 @@ import {
 import { BeatClock } from '../rhythm/beatClock';
 import type { TriggerType } from '../rhythm/behaviors';
 import { RhythmGameEngine } from '../rhythm/gameEngine';
-import type { StorageLike } from '../rhythm/telemetry';
-import { createSequenceRandom } from './helpers';
+import { createMemoryStorage, createSequenceRandom } from './helpers';
 
 interface ParamCall {
   method:
@@ -131,17 +130,6 @@ class FakeAudioContext {
   }
 }
 
-function createMemoryStorage(): StorageLike & { store: Map<string, string> } {
-  const store = new Map<string, string>();
-  return {
-    store,
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-  };
-}
-
 function reachesTarget(node: FakeAudioNode, target: FakeAudioNode): boolean {
   const visited = new Set<FakeAudioNode>();
   const stack: FakeAudioNode[] = [node];
@@ -194,7 +182,7 @@ describe('MetronomeAudio', () => {
     // Muting sets masterGain to 0, persists to storage, and never suspends/closes AudioContext
     expect(audio.toggleMuted()).toBe(true);
     expect(audio.isMuted()).toBe(true);
-    expect(storage.store.get(AUDIO_MUTE_STORAGE_KEY)).toBe('true');
+    expect(storage.getItem(AUDIO_MUTE_STORAGE_KEY)).toBe('true');
     expect(masterGain?.gain.value).toBe(0);
     expect(fakeCtx.suspendCalls).toBe(0);
     expect(fakeCtx.closeCalls).toBe(0);
@@ -203,7 +191,7 @@ describe('MetronomeAudio', () => {
     // Unmuting restores masterGain to 1
     audio.setMuted(false);
     expect(audio.isMuted()).toBe(false);
-    expect(storage.store.get(AUDIO_MUTE_STORAGE_KEY)).toBe('false');
+    expect(storage.getItem(AUDIO_MUTE_STORAGE_KEY)).toBe('false');
     expect(masterGain?.gain.value).toBe(1);
     expect(fakeCtx.suspendCalls).toBe(0);
 
@@ -248,10 +236,9 @@ describe('MetronomeAudio', () => {
       expect(reachesTarget(osc, firstBeatBus as FakeAudioNode)).toBe(true);
     }
 
-    // Stop silences and disconnects beatBusGain and halts interval scheduling
+    // Stop disconnects beatBusGain and halts interval scheduling
     const oscCountBeforeStop = fakeCtx.oscillators.length;
     audio.stop();
-    expect(firstBeatBus?.gain.value).toBe(0);
     expect(firstBeatBus?.disconnected).toBe(true);
 
     // Advancing time after stop schedules zero additional metronome clicks

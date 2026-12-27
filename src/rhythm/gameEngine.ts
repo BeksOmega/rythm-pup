@@ -525,16 +525,7 @@ export class RhythmGameEngine {
     const expectedNextCycleIndex =
       this.currentCycle === null ? 0 : this.currentCycle.index + 1;
     if (cycleIndex === expectedNextCycleIndex) {
-      const queued = this.showcaseQueue[0];
-      if (queued) {
-        return queued.trigger;
-      }
-      if (
-        this.nextTrigger !== null &&
-        this.brain.isTriggerUnlocked(this.nextTrigger)
-      ) {
-        return this.nextTrigger;
-      }
+      return this.peekNextTrigger();
     }
 
     return null;
@@ -847,6 +838,20 @@ export class RhythmGameEngine {
     return null;
   }
 
+  private peekNextTrigger(): TriggerType | null {
+    const queued = this.showcaseQueue[0];
+    if (queued) {
+      return queued.trigger;
+    }
+    if (
+      this.nextTrigger !== null &&
+      this.brain.isTriggerUnlocked(this.nextTrigger)
+    ) {
+      return this.nextTrigger;
+    }
+    return null;
+  }
+
   private getOrCreateCycle(cycleIndex: number): CycleState {
     const existing = this.findCycle(cycleIndex);
     if (existing) {
@@ -862,11 +867,7 @@ export class RhythmGameEngine {
       behavior = showcase.behavior;
       color = getBehaviorColor(trigger, behavior);
     } else {
-      trigger =
-        this.nextTrigger !== null &&
-        this.brain.isTriggerUnlocked(this.nextTrigger)
-          ? this.nextTrigger
-          : this.brain.chooseTrigger();
+      trigger = this.peekNextTrigger() ?? this.brain.chooseTrigger();
       const reaction = this.brain.chooseBehavior(trigger);
       behavior = reaction.behavior;
       color = reaction.color;

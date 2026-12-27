@@ -1,6 +1,6 @@
 import type { BeatClock } from '../rhythm/beatClock';
 import type { TriggerType } from '../rhythm/behaviors';
-import type { StorageLike } from '../rhythm/telemetry';
+import { getDefaultStorage, type StorageLike } from '../rhythm/telemetry';
 
 const LOOKAHEAD_INTERVAL_MS = 25;
 const SCHEDULE_AHEAD_SEC = 0.12;
@@ -9,6 +9,8 @@ const START_LEAD_IN_SEC = 0.06;
 const FALLBACK_JUMP_BEAT_FREQ_HZ = 880;
 const LANDING_BEAT_FREQ_HZ = 587.33; // D5
 const GAIN_FLOOR = 0.0001;
+const TONE_ATTACK_SEC = 0.004;
+const TONE_STOP_PAD_SEC = 0.004;
 
 export const AUDIO_MUTE_STORAGE_KEY = 'rythm-pup:audio-muted:v1';
 
@@ -32,16 +34,205 @@ export interface MetronomeAudioOptions {
   createAudioContext?: () => AudioContext;
 }
 
-function resolveDefaultStorage(): StorageLike | null {
-  try {
-    if (typeof globalThis.localStorage !== 'undefined') {
-      return globalThis.localStorage;
-    }
-  } catch {
-    // Ignore restricted storage environments.
-  }
-  return null;
+interface FrequencyPoint {
+  freq: number;
+  atSec?: number;
+  ramp?: 'set' | 'exp';
 }
+
+interface ToneSpec {
+  type: OscillatorType;
+  frequencies: readonly FrequencyPoint[];
+  durationSec: number;
+  peakGain: number;
+  offsetSec?: number;
+  lowpass?: {
+    startFreq: number;
+    endFreq: number;
+  };
+}
+
+function arpeggioTones(
+  type: OscillatorType,
+  frequencies: readonly number[],
+  stepSec: number,
+  durationSec: number,
+  peakGain: number,
+): readonly ToneSpec[] {
+  return frequencies.map((freq, index) => ({
+    type,
+    frequencies: [{ freq }],
+    durationSec,
+    peakGain,
+    offsetSec: index * stepSec,
+  }));
+}
+
+const TRIGGER_EARCONS: Record<TriggerType, readonly ToneSpec[]> = {
+  // Warm hollow wooden knock: triangle drop 330 -> 247 Hz + subtle octave ping (<= 70 ms)
+  tree: [
+    {
+      type: 'triangle',
+      frequencies: [
+        { freq: 329.63 }, // E4
+        { freq: 246.94, atSec: 0.065, ramp: 'exp' }, // B3
+      ],
+      durationSec: 0.065,
+      peakGain: 0.26,
+    },
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 659.25 }, // E5 overtone
+        { freq: 523.25, atSec: 0.032, ramp: 'exp' },
+      ],
+      durationSec: 0.032,
+      peakGain: 0.09,
+    },
+  ],
+  // Punchy low-mid filtered bark: lowpass-filtered sawtooth 294 -> 175 Hz (<= 72 ms)
+  other_dog: [
+    {
+      type: 'sawtooth',
+      frequencies: [
+        { freq: 293.66 }, // D4
+        { freq: 174.61, atSec: 0.068, ramp: 'exp' }, // F3
+      ],
+      durationSec: 0.068,
+      peakGain: 0.22,
+      lowpass: { startFreq: 1150, endFreq: 480 },
+    },
+  ],
+  // Friendly bright two-tone fifth chime: sine C5 -> G5 (<= 76 ms)
+  person: [
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 523.25 }, // C5
+        { freq: 783.99, atSec: 0.032, ramp: 'set' }, // G5
+      ],
+      durationSec: 0.072,
+      peakGain: 0.24,
+    },
+  ],
+  // Quick high-pitched upward chirp: square 1175 -> 1760 -> 1397 Hz (<= 68 ms)
+  squirrel: [
+    {
+      type: 'square',
+      frequencies: [
+        { freq: 1174.66 }, // D6
+        { freq: 1760.0, atSec: 0.028, ramp: 'exp' }, // A6
+        { freq: 1396.91, atSec: 0.064, ramp: 'exp' }, // F6
+      ],
+      durationSec: 0.064,
+      peakGain: 0.14,
+    },
+  ],
+};
+
+const FALLBACK_JUMP_TONE: ToneSpec = {
+  type: 'triangle',
+  frequencies: [{ freq: FALLBACK_JUMP_BEAT_FREQ_HZ }],
+  durationSec: 0.055,
+  peakGain: 0.26,
+};
+
+const LANDING_CLICK_TONE: ToneSpec = {
+  type: 'sine',
+  frequencies: [{ freq: LANDING_BEAT_FREQ_HZ }],
+  durationSec: 0.048,
+  peakGain: 0.2,
+};
+
+const SFX_TONES: Record<AudioSfxKind, readonly ToneSpec[]> = {
+  hit: [
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 659.25 }, // E5
+        { freq: 987.77, atSec: 0.04, ramp: 'set' }, // B5
+      ],
+      durationSec: 0.095,
+      peakGain: 0.24,
+    },
+  ],
+  'wrong-color': [196.0, 185.0].map((freq) => ({
+    type: 'sawtooth',
+    frequencies: [{ freq }, { freq: freq * 0.78, atSec: 0.11, ramp: 'exp' }],
+    durationSec: 0.11,
+    peakGain: 0.11,
+    lowpass: { startFreq: 900, endFreq: 320 },
+  })),
+  'too-early': [
+    {
+      type: 'triangle',
+      frequencies: [
+        { freq: 466.16 }, // Bb4
+        { freq: 369.99, atSec: 0.065, ramp: 'exp' }, // F#4
+      ],
+      durationSec: 0.065,
+      peakGain: 0.19,
+    },
+  ],
+  'too-late': [
+    {
+      type: 'triangle',
+      frequencies: [
+        { freq: 311.13 }, // Eb4
+        { freq: 220.0, atSec: 0.075, ramp: 'exp' }, // A3
+      ],
+      durationSec: 0.075,
+      peakGain: 0.19,
+    },
+  ],
+  'missed-green': [
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 440.0 }, // A4
+        { freq: 293.66, atSec: 0.105, ramp: 'exp' }, // D4
+      ],
+      durationSec: 0.105,
+      peakGain: 0.2,
+    },
+  ],
+  'avoided-red': [
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 783.99 }, // G5
+        { freq: 1046.5, atSec: 0.032, ramp: 'set' }, // C6
+      ],
+      durationSec: 0.075,
+      peakGain: 0.13,
+    },
+  ],
+  unlock: arpeggioTones(
+    'triangle',
+    [523.25, 659.25, 783.99, 1046.5], // C5 E5 G5 C6
+    0.045,
+    0.065,
+    0.18,
+  ),
+  'bpm-up': [
+    {
+      type: 'sine',
+      frequencies: [
+        { freq: 440.0 },
+        { freq: 659.25, atSec: 0.11, ramp: 'exp' },
+      ],
+      durationSec: 0.11,
+      peakGain: 0.15,
+    },
+  ],
+  'game-over': arpeggioTones(
+    'triangle',
+    [440.0, 349.23, 261.63], // A4 F4 C4
+    0.095,
+    0.11,
+    0.22,
+  ),
+};
 
 function readPersistedMuted(storage: StorageLike | null): boolean {
   if (!storage) {
@@ -94,7 +285,7 @@ export class MetronomeAudio {
     this.clock = clock;
     this.getTriggerForCycle = options.getTriggerForCycle;
     this.storage =
-      options.storage === undefined ? resolveDefaultStorage() : options.storage;
+      options.storage === undefined ? getDefaultStorage() : options.storage;
     this.createAudioContext =
       options.createAudioContext ?? (() => new AudioContext());
     this.muted = readPersistedMuted(this.storage);
@@ -168,8 +359,8 @@ export class MetronomeAudio {
   }
 
   /**
-   * Stops lookahead scheduling and immediately silences/disconnects the beat bus
-   * so any beats already scheduled inside the 120 ms lookahead horizon cannot leak.
+   * Stops lookahead scheduling and disconnects the beat bus so any beats
+   * already scheduled inside the 120 ms lookahead horizon cannot leak.
    */
   stop(): void {
     if (this.schedulerTimer !== null) {
@@ -177,13 +368,8 @@ export class MetronomeAudio {
       this.schedulerTimer = null;
     }
 
-    if (this.beatBusGain && this.audioContext) {
-      const now = this.audioContext.currentTime;
-      this.beatBusGain.gain.cancelScheduledValues(now);
-      this.beatBusGain.gain.setValueAtTime(0, now);
-      this.beatBusGain.disconnect();
-      this.beatBusGain = null;
-    }
+    this.beatBusGain?.disconnect();
+    this.beatBusGain = null;
   }
 
   /**
@@ -199,84 +385,8 @@ export class MetronomeAudio {
     const now = ctx.currentTime;
     const dest = this.masterGain;
 
-    switch (kind) {
-      case 'hit':
-        this.scheduleTwoStepTone(ctx, dest, now, {
-          type: 'sine',
-          firstFreq: 659.25, // E5
-          secondFreq: 987.77, // B5
-          stepSec: 0.04,
-          durationSec: 0.095,
-          peakGain: 0.24,
-        });
-        break;
-      case 'wrong-color':
-        this.scheduleWrongColorBuzz(ctx, dest, now);
-        break;
-      case 'too-early':
-        this.scheduleSweepTone(ctx, dest, now, {
-          type: 'triangle',
-          startFreq: 466.16, // Bb4
-          endFreq: 369.99, // F#4
-          durationSec: 0.065,
-          peakGain: 0.19,
-        });
-        break;
-      case 'too-late':
-        this.scheduleSweepTone(ctx, dest, now, {
-          type: 'triangle',
-          startFreq: 311.13, // Eb4
-          endFreq: 220.0, // A3
-          durationSec: 0.075,
-          peakGain: 0.19,
-        });
-        break;
-      case 'missed-green':
-        this.scheduleSweepTone(ctx, dest, now, {
-          type: 'sine',
-          startFreq: 440.0, // A4
-          endFreq: 293.66, // D4
-          durationSec: 0.105,
-          peakGain: 0.2,
-        });
-        break;
-      case 'avoided-red':
-        this.scheduleTwoStepTone(ctx, dest, now, {
-          type: 'sine',
-          firstFreq: 783.99, // G5
-          secondFreq: 1046.5, // C6
-          stepSec: 0.032,
-          durationSec: 0.075,
-          peakGain: 0.13,
-        });
-        break;
-      case 'unlock':
-        this.scheduleArpeggio(ctx, dest, now, {
-          type: 'triangle',
-          frequencies: [523.25, 659.25, 783.99, 1046.5], // C5 E5 G5 C6
-          stepSec: 0.045,
-          noteDurationSec: 0.065,
-          peakGain: 0.18,
-        });
-        break;
-      case 'bpm-up':
-        this.scheduleSweepTone(ctx, dest, now, {
-          type: 'sine',
-          startFreq: 440.0,
-          endFreq: 659.25,
-          durationSec: 0.11,
-          peakGain: 0.15,
-        });
-        break;
-      case 'game-over':
-        this.scheduleArpeggio(ctx, dest, now, {
-          type: 'triangle',
-          frequencies: [440.0, 349.23, 261.63], // A4 F4 C4
-          stepSec: 0.095,
-          noteDurationSec: 0.11,
-          peakGain: 0.22,
-        });
-        break;
+    for (const tone of SFX_TONES[kind]) {
+      this.scheduleTone(ctx, dest, now, tone);
     }
   }
 
@@ -327,97 +437,9 @@ export class MetronomeAudio {
       return;
     }
 
-    const ctx = this.audioContext;
-    const dest = this.beatBusGain;
-
-    switch (trigger) {
-      case 'tree': {
-        // Warm hollow wooden knock: triangle drop 330 -> 247 Hz + subtle octave ping (<= 70 ms)
-        this.scheduleSweepTone(ctx, dest, timeSec, {
-          type: 'triangle',
-          startFreq: 329.63, // E4
-          endFreq: 246.94, // B3
-          durationSec: 0.065,
-          peakGain: 0.26,
-        });
-        this.scheduleSweepTone(ctx, dest, timeSec, {
-          type: 'sine',
-          startFreq: 659.25, // E5 overtone
-          endFreq: 523.25,
-          durationSec: 0.032,
-          peakGain: 0.09,
-        });
-        break;
-      }
-      case 'other_dog': {
-        // Punchy low-mid filtered bark: lowpass-filtered sawtooth 290 -> 175 Hz (<= 72 ms)
-        const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const gain = ctx.createGain();
-
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(293.66, timeSec); // D4
-        osc.frequency.exponentialRampToValueAtTime(174.61, timeSec + 0.068); // F3
-
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1150, timeSec);
-        filter.frequency.exponentialRampToValueAtTime(480, timeSec + 0.068);
-
-        gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-        gain.gain.linearRampToValueAtTime(0.22, timeSec + 0.005);
-        gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, timeSec + 0.068);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(dest);
-
-        osc.start(timeSec);
-        osc.stop(timeSec + 0.072);
-        break;
-      }
-      case 'person': {
-        // Friendly bright two-tone fifth chime: sine C5 -> G5 (<= 76 ms)
-        this.scheduleTwoStepTone(ctx, dest, timeSec, {
-          type: 'sine',
-          firstFreq: 523.25, // C5
-          secondFreq: 783.99, // G5
-          stepSec: 0.032,
-          durationSec: 0.072,
-          peakGain: 0.24,
-        });
-        break;
-      }
-      case 'squirrel': {
-        // Quick high-pitched upward chirp: square 1175 -> 1760 -> 1397 Hz (<= 68 ms)
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(1174.66, timeSec); // D6
-        osc.frequency.exponentialRampToValueAtTime(1760.0, timeSec + 0.028); // A6
-        osc.frequency.exponentialRampToValueAtTime(1396.91, timeSec + 0.064); // F6
-
-        gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-        gain.gain.linearRampToValueAtTime(0.14, timeSec + 0.004);
-        gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, timeSec + 0.064);
-
-        osc.connect(gain);
-        gain.connect(dest);
-
-        osc.start(timeSec);
-        osc.stop(timeSec + 0.068);
-        break;
-      }
-      default: {
-        // Neutral fallback jump click when no trigger lookup is available (<= 60 ms)
-        this.scheduleStaticTone(ctx, dest, timeSec, {
-          type: 'triangle',
-          freq: FALLBACK_JUMP_BEAT_FREQ_HZ,
-          durationSec: 0.055,
-          peakGain: 0.26,
-        });
-        break;
-      }
+    const tones = trigger ? TRIGGER_EARCONS[trigger] : [FALLBACK_JUMP_TONE];
+    for (const tone of tones) {
+      this.scheduleTone(this.audioContext, this.beatBusGain, timeSec, tone);
     }
   }
 
@@ -426,169 +448,59 @@ export class MetronomeAudio {
       return;
     }
 
-    this.scheduleStaticTone(this.audioContext, this.beatBusGain, timeSec, {
-      type: 'sine',
-      freq: LANDING_BEAT_FREQ_HZ,
-      durationSec: 0.048,
-      peakGain: 0.2,
-    });
+    this.scheduleTone(
+      this.audioContext,
+      this.beatBusGain,
+      timeSec,
+      LANDING_CLICK_TONE,
+    );
   }
 
-  private scheduleStaticTone(
+  private scheduleTone(
     ctx: AudioContext,
     dest: AudioNode,
-    timeSec: number,
-    config: {
-      type: OscillatorType;
-      freq: number;
-      durationSec: number;
-      peakGain: number;
-    },
+    baseTimeSec: number,
+    spec: ToneSpec,
   ): void {
+    const startSec = baseTimeSec + (spec.offsetSec ?? 0);
+    const endSec = startSec + spec.durationSec;
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    osc.type = config.type;
-    osc.frequency.setValueAtTime(config.freq, timeSec);
+    osc.type = spec.type;
+    for (const point of spec.frequencies) {
+      const pointTime = startSec + (point.atSec ?? 0);
+      if (point.ramp === 'exp') {
+        osc.frequency.exponentialRampToValueAtTime(point.freq, pointTime);
+      } else {
+        osc.frequency.setValueAtTime(point.freq, pointTime);
+      }
+    }
 
-    gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-    gain.gain.linearRampToValueAtTime(config.peakGain, timeSec + 0.003);
-    gain.gain.exponentialRampToValueAtTime(
-      GAIN_FLOOR,
-      timeSec + config.durationSec,
+    gain.gain.setValueAtTime(GAIN_FLOOR, startSec);
+    gain.gain.linearRampToValueAtTime(
+      spec.peakGain,
+      startSec + TONE_ATTACK_SEC,
     );
+    gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, endSec);
 
-    osc.connect(gain);
-    gain.connect(dest);
-
-    osc.start(timeSec);
-    osc.stop(timeSec + config.durationSec + 0.005);
-  }
-
-  private scheduleSweepTone(
-    ctx: AudioContext,
-    dest: AudioNode,
-    timeSec: number,
-    config: {
-      type: OscillatorType;
-      startFreq: number;
-      endFreq: number;
-      durationSec: number;
-      peakGain: number;
-    },
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = config.type;
-    osc.frequency.setValueAtTime(config.startFreq, timeSec);
-    osc.frequency.exponentialRampToValueAtTime(
-      config.endFreq,
-      timeSec + config.durationSec,
-    );
-
-    gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-    gain.gain.linearRampToValueAtTime(config.peakGain, timeSec + 0.004);
-    gain.gain.exponentialRampToValueAtTime(
-      GAIN_FLOOR,
-      timeSec + config.durationSec,
-    );
-
-    osc.connect(gain);
-    gain.connect(dest);
-
-    osc.start(timeSec);
-    osc.stop(timeSec + config.durationSec + 0.004);
-  }
-
-  private scheduleTwoStepTone(
-    ctx: AudioContext,
-    dest: AudioNode,
-    timeSec: number,
-    config: {
-      type: OscillatorType;
-      firstFreq: number;
-      secondFreq: number;
-      stepSec: number;
-      durationSec: number;
-      peakGain: number;
-    },
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = config.type;
-    osc.frequency.setValueAtTime(config.firstFreq, timeSec);
-    osc.frequency.setValueAtTime(config.secondFreq, timeSec + config.stepSec);
-
-    gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-    gain.gain.linearRampToValueAtTime(config.peakGain, timeSec + 0.004);
-    gain.gain.exponentialRampToValueAtTime(
-      GAIN_FLOOR,
-      timeSec + config.durationSec,
-    );
-
-    osc.connect(gain);
-    gain.connect(dest);
-
-    osc.start(timeSec);
-    osc.stop(timeSec + config.durationSec + 0.004);
-  }
-
-  private scheduleWrongColorBuzz(
-    ctx: AudioContext,
-    dest: AudioNode,
-    timeSec: number,
-  ): void {
-    const durationSec = 0.11;
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(900, timeSec);
-    filter.frequency.exponentialRampToValueAtTime(320, timeSec + durationSec);
-
-    gain.gain.setValueAtTime(GAIN_FLOOR, timeSec);
-    gain.gain.linearRampToValueAtTime(0.22, timeSec + 0.005);
-    gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, timeSec + durationSec);
-
-    filter.connect(gain);
-    gain.connect(dest);
-
-    for (const freq of [196.0, 185.0]) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, timeSec);
-      osc.frequency.exponentialRampToValueAtTime(
-        freq * 0.78,
-        timeSec + durationSec,
+    if (spec.lowpass) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(spec.lowpass.startFreq, startSec);
+      filter.frequency.exponentialRampToValueAtTime(
+        spec.lowpass.endFreq,
+        endSec,
       );
       osc.connect(filter);
-      osc.start(timeSec);
-      osc.stop(timeSec + durationSec + 0.005);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
     }
-  }
 
-  private scheduleArpeggio(
-    ctx: AudioContext,
-    dest: AudioNode,
-    timeSec: number,
-    config: {
-      type: OscillatorType;
-      frequencies: readonly number[];
-      stepSec: number;
-      noteDurationSec: number;
-      peakGain: number;
-    },
-  ): void {
-    config.frequencies.forEach((freq, index) => {
-      const noteStart = timeSec + index * config.stepSec;
-      this.scheduleStaticTone(ctx, dest, noteStart, {
-        type: config.type,
-        freq,
-        durationSec: config.noteDurationSec,
-        peakGain: config.peakGain,
-      });
-    });
+    gain.connect(dest);
+    osc.start(startSec);
+    osc.stop(endSec + TONE_STOP_PAD_SEC);
   }
 }

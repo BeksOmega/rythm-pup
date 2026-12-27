@@ -945,11 +945,6 @@ async function bootstrap(): Promise<void> {
   const updateMuteUi = (): void => {
     const muted = audio.isMuted();
     muteToggleBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
-    muteToggleBtn.setAttribute('aria-pressed', String(muted));
-    muteToggleBtn.setAttribute(
-      'aria-label',
-      muted ? 'Sound muted. Click to unmute.' : 'Sound on. Click to mute.',
-    );
     muteToggleBtn.classList.toggle('is-muted', muted);
   };
 
