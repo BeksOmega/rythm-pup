@@ -46,7 +46,7 @@ export interface CubeBrainOptions {
   random?: () => number;
 }
 
-export interface BehaviorProbabilityState {
+interface BehaviorProbabilityState {
   readonly behavior: BehaviorType;
   readonly color: ActiveBoxColor;
   /** Whether this behavior is currently unlocked for its trigger. */
