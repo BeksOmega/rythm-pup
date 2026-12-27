@@ -5,7 +5,11 @@ import {
   TRIGGERS,
   type TriggerType,
 } from './behaviors';
-import type { CubeBrainState } from './cubeBrain';
+import type {
+  BehaviorProbabilityState,
+  CubeBrainState,
+  TriggerBrainState,
+} from './cubeBrain';
 import type { DeathReason, HitOutcome, RunStats } from './gameEngine';
 import type { GameTuningConfig } from './tuning';
 
@@ -81,19 +85,11 @@ interface StreakDynamicsSnapshot {
   deathReason: DeathReason | null;
 }
 
-interface TriggerBehaviorTelemetrySnapshot {
-  behavior: BehaviorType;
-  color: ActiveBoxColor;
-  unlocked: boolean;
-  probability: number;
+interface TriggerBehaviorTelemetrySnapshot extends BehaviorProbabilityState {
   spawnedCount: number;
 }
 
-export interface TriggerTelemetrySnapshot {
-  trigger: TriggerType;
-  unlocked: boolean;
-  greenProbability: number;
-  redProbability: number;
+export interface TriggerTelemetrySnapshot extends TriggerBrainState {
   spawnedCount: number;
   spawnedGreenCount: number;
   spawnedRedCount: number;
@@ -484,18 +480,12 @@ export class RunTelemetryTracker {
         const brainTrigger = brainState.triggers[trigger];
         const spawned = this.spawnedByTrigger[trigger];
         const snapshot: TriggerTelemetrySnapshot = {
-          trigger,
-          unlocked: brainTrigger.unlocked,
-          greenProbability: brainTrigger.greenProbability,
-          redProbability: brainTrigger.redProbability,
+          ...brainTrigger,
           spawnedCount: spawned.total,
           spawnedGreenCount: spawned.green,
           spawnedRedCount: spawned.red,
           behaviors: brainTrigger.behaviors.map((entry) => ({
-            behavior: entry.behavior,
-            color: entry.color,
-            unlocked: entry.unlocked,
-            probability: entry.probability,
+            ...entry,
             spawnedCount: spawned.byBehavior[entry.behavior] ?? 0,
           })),
         };

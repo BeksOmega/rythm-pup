@@ -214,7 +214,10 @@ describe('CubeBrain', () => {
 
   it('clamps probabilities within [0.5, 0.9] per trigger and preserves exploration floor', () => {
     let rngValue = 0.95;
-    const brain = new CubeBrain({ random: () => rngValue });
+    const brain = new CubeBrain({
+      progressiveTriggersEnabled: false,
+      random: () => rngValue,
+    });
 
     for (let i = 0; i < 20; i += 1) {
       brain.reinforce('squirrel', 'sniff');

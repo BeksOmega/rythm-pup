@@ -46,7 +46,7 @@ export interface CubeBrainOptions {
   random?: () => number;
 }
 
-interface BehaviorProbabilityState {
+export interface BehaviorProbabilityState {
   readonly behavior: BehaviorType;
   readonly color: ActiveBoxColor;
   /** Whether this behavior is currently unlocked for its trigger. */
@@ -330,9 +330,7 @@ export class CubeBrain {
    */
   chooseBehavior(trigger: TriggerType): PupReaction {
     const specs = TRIGGER_BEHAVIORS[trigger];
-    const effective = this.getEffectiveProbabilities(trigger);
-    const hasUnlocked = effective.some((prob) => prob > 0);
-    const probs = hasUnlocked ? effective : this.probabilities[trigger];
+    const probs = this.getEffectiveProbabilities(trigger);
     const roll = this.random();
     let cumulative = 0;
     let lastEligibleIndex = -1;
@@ -353,10 +351,9 @@ export class CubeBrain {
       }
     }
     const fallback =
-      (lastEligibleIndex >= 0 ? specs[lastEligibleIndex] : undefined) ??
-      specs[specs.length - 1];
+      lastEligibleIndex >= 0 ? specs[lastEligibleIndex] : undefined;
     if (!fallback) {
-      throw new Error(`No behaviors defined for trigger "${trigger}"`);
+      throw new Error(`No unlocked behaviors for trigger "${trigger}"`);
     }
     return {
       trigger,
@@ -568,31 +565,25 @@ export class CubeBrain {
         const value =
           unlockedGreenSum > 0
             ? totalGreen * ((raw[i] ?? 0) / unlockedGreenSum)
-            : unlockedGreenCount > 0
-              ? totalGreen / unlockedGreenCount
-              : 0;
+            : totalGreen / unlockedGreenCount;
         return roundProbability(Math.max(0, value));
       }
       const value =
         unlockedRedSum > 0
           ? totalRed * ((raw[i] ?? 0) / unlockedRedSum)
-          : unlockedRedCount > 0
-            ? totalRed / unlockedRedCount
-            : 0;
+          : totalRed / unlockedRedCount;
       return roundProbability(Math.max(0, value));
     });
 
-    if (lastUnlockedIndex >= 0) {
-      let sumExceptLast = 0;
-      for (let i = 0; i < result.length; i += 1) {
-        if (i !== lastUnlockedIndex) {
-          sumExceptLast += result[i] ?? 0;
-        }
+    let sumExceptLast = 0;
+    for (let i = 0; i < result.length; i += 1) {
+      if (i !== lastUnlockedIndex) {
+        sumExceptLast += result[i] ?? 0;
       }
-      result[lastUnlockedIndex] = roundProbability(
-        Math.max(0, 1 - sumExceptLast),
-      );
     }
+    result[lastUnlockedIndex] = roundProbability(
+      Math.max(0, 1 - sumExceptLast),
+    );
 
     return result;
   }
