@@ -64,13 +64,13 @@ const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
 
 const TRIGGER_COLORS: Record<
   TriggerType | 'idle',
-  { fill: number; stroke: number; accent: number }
+  { fill: number; stroke: number }
 > = {
-  idle: { fill: 0x334155, stroke: 0x64748b, accent: 0x94a3b8 },
-  tree: { fill: 0xb45309, stroke: 0xfcd34d, accent: 0xf59e0b },
-  other_dog: { fill: 0xbe185d, stroke: 0xf9a8d4, accent: 0xf472b6 },
-  person: { fill: 0x0284c7, stroke: 0x7dd3fc, accent: 0x38bdf8 },
-  squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd, accent: 0xa78bfa },
+  idle: { fill: 0x334155, stroke: 0x64748b },
+  tree: { fill: 0xb45309, stroke: 0xfcd34d },
+  other_dog: { fill: 0xbe185d, stroke: 0xf9a8d4 },
+  person: { fill: 0x0284c7, stroke: 0x7dd3fc },
+  squirrel: { fill: 0x7c3aed, stroke: 0xc4b5fd },
 };
 
 type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost';
@@ -125,9 +125,9 @@ function formatSignedDelta(delta: number): string {
 function formatDeathReason(reason: DeathReason | null): string {
   switch (reason) {
     case 'missed-green':
-      return 'Missed a good (green) reaction — streak depleted';
+      return 'Missed a good reaction — streak depleted';
     case 'wrong-color':
-      return 'Pressed on a bad (red) reaction — streak depleted';
+      return 'Pressed on a bad reaction — streak depleted';
     case 'off-beat':
       return 'Off-beat press — streak depleted';
     case 'tuned':
@@ -283,8 +283,6 @@ async function bootstrap(): Promise<void> {
     fill: 0xf8fafc,
     letterSpacing: 0.8,
   });
-  triggerNameLabel.style.align = 'center';
-  triggerNameLabel.style.lineHeight = 16;
   triggerNameLabel.position.set(0, -BOX_SIZE / 2);
   const triggerIconSprite = new Sprite(iconTextures.triggers.person);
   triggerIconSprite.anchor.set(0.5);
@@ -331,6 +329,10 @@ async function bootstrap(): Promise<void> {
   // Pup Cube (right)
   const pupContainer = new Container();
   const boxGraphics = new Graphics();
+  boxGraphics
+    .roundRect(-BOX_SIZE / 2, -BOX_SIZE, BOX_SIZE, BOX_SIZE, BOX_RADIUS)
+    .fill({ color: BOX_COLORS.neutral.fill })
+    .stroke({ width: 3, color: BOX_COLORS.neutral.stroke, alpha: 0.92 });
   const pupEyebrowLabel = createLabel('PUP', {
     fontSize: 10,
     fill: 0x94a3b8,
@@ -427,15 +429,6 @@ async function bootstrap(): Promise<void> {
     brainMeterContainer,
   );
   app.stage.addChild(stageRoot);
-
-  const drawPupBox = (): void => {
-    const palette = BOX_COLORS.neutral;
-    boxGraphics
-      .clear()
-      .roundRect(-BOX_SIZE / 2, -BOX_SIZE, BOX_SIZE, BOX_SIZE, BOX_RADIUS)
-      .fill({ color: palette.fill })
-      .stroke({ width: 3, color: palette.stroke, alpha: 0.92 });
-  };
 
   let renderedTrigger: TriggerType | 'idle' | null = null;
   const drawTriggerBox = (trigger: TriggerType | null): void => {
@@ -647,7 +640,6 @@ async function bootstrap(): Promise<void> {
 
   drawTriggerBox(null);
   drawNextTriggerPreview(null);
-  drawPupBox();
   updatePupContent(null);
   layoutStage(app.screen.width, app.screen.height);
   app.renderer.on('resize', layoutStage);
