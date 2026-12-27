@@ -37,7 +37,7 @@ See [Available Scripts](README.md#available-scripts) for what each script does, 
 
 ## Linting and Formatting
 
-This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting and formatting TypeScript, JavaScript, JSON, and CSS files (2-space indentation, single quotes in TS/JS, and semicolons). Markdown and HTML files are excluded from Biome checks.
+This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting and formatting TypeScript, JavaScript, JSON, and CSS files (2-space indentation, single quotes in TS/JS, and semicolons), and for linting HTML files. Markdown files and experimental HTML formatting remain excluded from Biome checks.
 
 ### Guardrails
 
