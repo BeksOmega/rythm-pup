@@ -724,6 +724,7 @@ async function bootstrap(): Promise<void> {
       UNLOCK_BANNER_DURATION_MS,
     );
     triggerBrainPulse('unlock', step.trigger, 1.15);
+    audio.playSfx('unlock');
   };
 
   const triggerHitPulse = (color: number): void => {
@@ -1057,7 +1058,6 @@ async function bootstrap(): Promise<void> {
       const latestStep = PROGRESSION_STEPS[afterBrain.unlockedStepCount - 1];
       if (latestStep) {
         showUnlockBanner(latestStep);
-        audio.playSfx('unlock');
       }
     }
     if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
@@ -1214,25 +1214,25 @@ async function bootstrap(): Promise<void> {
     const feedback = formatJudgment(result);
     setFeedback(feedback.text, feedback.tone);
 
+    if (result.outcome !== 'duplicate') {
+      audio.playSfx(result.outcome);
+    }
+
     if (result.outcome === 'hit') {
-      audio.playSfx('hit');
       triggerBrainPulse('green', result.trigger);
       triggerHitPulse(BOX_COLORS.green.fill);
     } else if (result.outcome === 'wrong-color') {
-      audio.playSfx('wrong-color');
       triggerBrainPulse('red', result.trigger);
       triggerHitPulse(BOX_COLORS.red.fill);
-    } else if (result.outcome === 'too-early') {
-      audio.playSfx('too-early');
-      triggerHitPulse(0xf59e0b);
-    } else if (result.outcome === 'too-late') {
-      audio.playSfx('too-late');
+    } else if (
+      result.outcome === 'too-early' ||
+      result.outcome === 'too-late'
+    ) {
       triggerHitPulse(0xf59e0b);
     }
 
     if (result.unlockedStep) {
       showUnlockBanner(result.unlockedStep);
-      audio.playSfx('unlock');
     }
 
     if (result.justDied) {
@@ -1343,7 +1343,6 @@ async function bootstrap(): Promise<void> {
 
     if (tick.unlockedStep) {
       showUnlockBanner(tick.unlockedStep);
-      audio.playSfx('unlock');
     }
 
     if (tick.bpmChanged) {

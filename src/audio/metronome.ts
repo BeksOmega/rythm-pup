@@ -419,41 +419,16 @@ export class MetronomeAudio {
     while (this.clock.getTimeForBeat(this.nextBeatToSchedule) <= horizon) {
       const beatIndex = this.nextBeatToSchedule;
       const timeSec = this.clock.getTimeForBeat(beatIndex);
+      let tones: readonly ToneSpec[] = [LANDING_CLICK_TONE];
       if (beatIndex % 2 === 0) {
-        const trigger = this.getTriggerForCycle?.(beatIndex / 2) ?? null;
-        this.scheduleJumpEarcon(timeSec, trigger);
-      } else {
-        this.scheduleLandingClick(timeSec);
+        const trigger = this.getTriggerForCycle?.(beatIndex / 2);
+        tones = trigger ? TRIGGER_EARCONS[trigger] : [FALLBACK_JUMP_TONE];
+      }
+      for (const tone of tones) {
+        this.scheduleTone(this.audioContext, this.beatBusGain, timeSec, tone);
       }
       this.nextBeatToSchedule += 1;
     }
-  }
-
-  private scheduleJumpEarcon(
-    timeSec: number,
-    trigger: TriggerType | null,
-  ): void {
-    if (!this.audioContext || !this.beatBusGain) {
-      return;
-    }
-
-    const tones = trigger ? TRIGGER_EARCONS[trigger] : [FALLBACK_JUMP_TONE];
-    for (const tone of tones) {
-      this.scheduleTone(this.audioContext, this.beatBusGain, timeSec, tone);
-    }
-  }
-
-  private scheduleLandingClick(timeSec: number): void {
-    if (!this.audioContext || !this.beatBusGain) {
-      return;
-    }
-
-    this.scheduleTone(
-      this.audioContext,
-      this.beatBusGain,
-      timeSec,
-      LANDING_CLICK_TONE,
-    );
   }
 
   private scheduleTone(
