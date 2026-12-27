@@ -4,7 +4,7 @@ Guidelines for contributors and coding agents working on `rythm-pup`.
 
 ## Environment
 
-- **Node.js:** Version 22, at least 22.22.1 (required by `lint-staged`; `.github/workflows/ci.yml` also uses 22)
+- **Node.js:** Version 22, at least 22.22.1 (required by `lint-staged` and declared in `engines.node` in `package.json`; `.nvmrc` selects the version for CI and local version managers)
 - **Package Manager:** `npm`
 
 Install dependencies locally:
@@ -21,7 +21,7 @@ Before opening or updating a pull request, run all checks executed by the `verif
 
 ```bash
 npm run check
-npm run unused-deps
+npm run knip
 npm run typecheck
 npm test
 npm run build
@@ -48,8 +48,9 @@ This repository uses [Biome](https://biomejs.dev/) (`biome.json`) for linting an
 ### Guardrails
 
 - Do not disable recommended Biome rules or add inline suppressions to silence lint errors unless explicitly justified.
-- Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`).
+- Do not weaken strict compiler options in `tsconfig.json` (`strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noUncheckedSideEffectImports`).
 - Keep all existing npm scripts in `package.json` intact.
+- Pin every GitHub Actions `uses:` reference in `.github/workflows/` to a full 40-character commit SHA with an inline `# vX.Y.Z` version comment (for example, `uses: actions/checkout@<40-char-sha> # v7.0.1`).
 
 ## Pre-Commit Hook Behavior
 

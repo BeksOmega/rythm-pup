@@ -29,6 +29,7 @@ npm run dev
 | `npm run format` | Auto-fix formatting, safe lint issues, and assists in place (`biome check --write .`) |
 | `npm run format:check` | Check formatting with Biome without modifying files |
 | `npm run check` | Run strict Biome lint, format, and assist checks, failing on warnings (`biome ci --error-on-warnings .`) |
+| `npm run knip` | Check for unused files, exports, exported types, and npm dependencies with Knip (`knip`) |
 | `npm run unused-deps` | Check for unused, unlisted, or unresolved npm dependencies with Knip (`knip --dependencies`) |
 
 ## Project Structure
@@ -36,15 +37,28 @@ npm run dev
 ```text
 src/
 ├── __tests__/
-│   ├── rhythm.test.ts    # Vitest unit tests for BeatClock and RhythmGameEngine
-│   └── smoke.test.ts     # Minimal Vitest smoke test
+│   ├── cubeBrain.test.ts            # Unit tests for CubeBrain reinforcement learning
+│   ├── helpers.ts                   # Shared test helpers (deterministic random sequence generator)
+│   ├── progressionAndDeath.test.ts  # Unit tests for BPM ramp-up, streak/death, and tuning
+│   ├── rhythm.test.ts               # Unit tests for BeatClock and RhythmGameEngine
+│   ├── smoke.test.ts                # Minimal Vitest smoke test
+│   └── telemetry.test.ts            # Unit tests for timing telemetry, BPM bands, and run history
 ├── audio/
-│   └── metronome.ts      # Web Audio API lookahead metronome scheduler
+│   └── metronome.ts                 # Web Audio API lookahead metronome scheduler
 ├── rhythm/
-│   ├── beatClock.ts      # Tempo-change-safe beat clock driven by AudioContext time
-│   └── gameEngine.ts     # Jump/rest alternation, cycle colors, and ±120 ms hit judgment
-├── main.ts               # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
-└── styles.css            # Full-viewport dark canvas and HUD overlay styling
+│   ├── beatClock.ts                 # Tempo-change-safe beat clock driven by AudioContext time
+│   ├── cubeBrain.ts                 # Reinforcement-learning green/red color selector
+│   ├── gameEngine.ts                # Jump/rest alternation, BPM ramp, streak/death, and ±120 ms hit judgment
+│   ├── streakTracker.ts             # Bounded streak/health meter, combo counter, and death threshold tracker
+│   ├── telemetry.ts                 # Live run telemetry, BPM-bucketed stats, and persisted run history store
+│   └── tuning.ts                    # Balance tuning schema, defaults, and sanitization invariants
+├── ui/
+│   ├── dom.ts                       # Shared DOM lookup helper
+│   ├── format.ts                    # Shared UI formatting helpers
+│   ├── telemetryPanel.ts            # Collapsible Run Telemetry drawer and JSON export controller
+│   └── tunerPanel.ts                # Collapsible Balance Tuners drawer and Spacebar-safe input bindings
+├── main.ts                          # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
+└── styles.css                       # Full-viewport dark canvas, HUD, and side-drawer styling
 ```
 
 ## CI/CD & GitHub Pages PR Previews
@@ -52,7 +66,7 @@ src/
 Three workflows live in `.github/workflows/`, alongside `.github/dependabot.yml`:
 
 1. **`ci.yml`** (runs on pushes to `main` and PRs):
-   - Runs `npm ci`, `npm run check`, `actionlint` (with `shellcheck`), `npm run unused-deps`, `npm run typecheck`, `npm test`, and `npm run build`.
+   - Runs `npm ci`, `npm run check`, `actionlint` (with `shellcheck`), `npm run knip`, `npm run typecheck`, `npm test`, and `npm run build`.
    - Dynamically sets `VITE_BASE_PATH` to `/rythm-pup/` on `main` and `/rythm-pup/pr-preview/pr-<number>/` on pull requests so all Vite asset URLs resolve cleanly.
    - Deploys `main` to the root of the `gh-pages` branch (preserving `pr-preview/`).
    - Deploys open PRs from this repository (excluding `dependabot[bot]`) to `gh-pages` under `pr-preview/pr-<number>/` and posts/updates a PR comment with the live preview URL.

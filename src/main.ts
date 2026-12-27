@@ -5,9 +5,18 @@ import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
   type ActiveBoxColor,
   type BoxColor,
+  type DeathReason,
+  type GameTuningConfig,
   type JudgmentResult,
   RhythmGameEngine,
+  type RunStats,
+  type StreakState,
 } from './rhythm/gameEngine';
+import { DANGER_ZONE_THRESHOLD } from './rhythm/telemetry';
+import { getRequiredElement } from './ui/dom';
+import { formatSignedMs } from './ui/format';
+import { initTelemetryPanel } from './ui/telemetryPanel';
+import { initTunerPanel, isTextEntryFocused } from './ui/tunerPanel';
 
 const FONT_FAMILY =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -21,6 +30,9 @@ const FEEDBACK_OFFSET_BELOW_BRAIN_Y = 34;
 const FEEDBACK_BOTTOM_CLEARANCE_PX = 186;
 const BRAIN_METER_HEIGHT = 12;
 const BRAIN_METER_RADIUS = 6;
+const POST_DEATH_RESTART_COOLDOWN_MS = 350;
+const TELEMETRY_REFRESH_INTERVAL_MS = 100;
+const DUAL_DRAWER_MIN_VIEWPORT_WIDTH = 1080;
 
 const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
   neutral: { fill: 0x64748b, stroke: 0x94a3b8 },
@@ -28,7 +40,7 @@ const BOX_COLORS: Record<BoxColor, { fill: number; stroke: number }> = {
   red: { fill: 0xef4444, stroke: 0xfca5a5 },
 };
 
-type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn';
+type FeedbackTone = 'neutral' | 'hit' | 'miss' | 'warn' | 'boost';
 
 interface HitPulse {
   active: boolean;
@@ -53,47 +65,59 @@ interface BrainPulse {
   intensity: number;
 }
 
-function formatOffsetMs(offsetMs: number): string {
-  const rounded = Math.round(offsetMs);
-  const sign = rounded > 0 ? '+' : '';
-  return `${sign}${rounded} ms`;
-}
-
 function formatPercent(probability: number): string {
   return `${Math.round(probability * 100)}%`;
+}
+
+function formatSignedDelta(delta: number): string {
+  if (delta > 0) {
+    return `+${delta}`;
+  }
+  return String(delta);
+}
+
+function formatDeathReason(reason: DeathReason | null): string {
+  switch (reason) {
+    case 'missed-green':
+      return 'Missed a green beat — streak depleted';
+    case 'wrong-color':
+      return 'Pressed on a red box — streak depleted';
+    case 'off-beat':
+      return 'Off-beat press — streak depleted';
+    case 'tuned':
+      return 'Streak fell below the tuned death threshold';
+    default:
+      return 'Streak dropped to the death threshold';
+  }
 }
 
 function formatJudgment(result: JudgmentResult): {
   text: string;
   tone: FeedbackTone;
 } {
-  const offset = formatOffsetMs(result.offsetMs);
+  const offset = formatSignedMs(result.offsetMs);
+  const deltaPart =
+    result.streakDelta !== 0
+      ? ` · Streak ${formatSignedDelta(result.streakDelta)}`
+      : '';
   switch (result.outcome) {
     case 'hit':
       return {
-        text: `HIT! +1 · GREEN now ${formatPercent(result.brain.greenProbability)} (${offset})`,
+        text: `HIT! +1${deltaPart} · GREEN ${formatPercent(result.brain.greenProbability)} (${offset})`,
         tone: 'hit',
       };
     case 'wrong-color':
       return {
-        text: `WRONG COLOR — RED now ${formatPercent(result.brain.redProbability)} (${offset})`,
+        text: `WRONG COLOR${deltaPart} · RED ${formatPercent(result.brain.redProbability)} (${offset})`,
         tone: 'miss',
       };
     case 'too-early':
-      return { text: `TOO EARLY (${offset})`, tone: 'warn' };
+      return { text: `TOO EARLY${deltaPart} (${offset})`, tone: 'warn' };
     case 'too-late':
-      return { text: `TOO LATE (${offset})`, tone: 'warn' };
+      return { text: `TOO LATE${deltaPart} (${offset})`, tone: 'warn' };
     case 'duplicate':
       return { text: 'Already judged this beat', tone: 'neutral' };
   }
-}
-
-function getRequiredElement<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
-    throw new Error(`Missing required DOM element #${id}`);
-  }
-  return el as T;
 }
 
 async function bootstrap(): Promise<void> {
@@ -103,10 +127,36 @@ async function bootstrap(): Promise<void> {
     getRequiredElement<HTMLButtonElement>('reset-brain-btn');
   const bpmSlider = getRequiredElement<HTMLInputElement>('bpm-slider');
   const bpmValue = getRequiredElement<HTMLSpanElement>('bpm-value');
+  const hudBpmCard = getRequiredElement<HTMLDivElement>('hud-bpm-card');
+  const hudBpmValue = getRequiredElement<HTMLSpanElement>('hud-bpm-value');
+  const hudBpmRampTag = getRequiredElement<HTMLSpanElement>('hud-bpm-ramp-tag');
+  const hudStreakCard = getRequiredElement<HTMLDivElement>('hud-streak-card');
+  const streakValue = getRequiredElement<HTMLSpanElement>('streak-value');
+  const streakCombo = getRequiredElement<HTMLSpanElement>('streak-combo');
+  const streakBarFill = getRequiredElement<HTMLDivElement>('streak-bar-fill');
   const scoreValue = getRequiredElement<HTMLSpanElement>('score-value');
   const feedbackWrap = getRequiredElement<HTMLDivElement>('feedback-wrap');
   const feedbackBadge = getRequiredElement<HTMLDivElement>('feedback-badge');
   const hudBottom = getRequiredElement<HTMLElement>('hud-bottom');
+
+  const gameOverOverlay =
+    getRequiredElement<HTMLDivElement>('gameover-overlay');
+  const gameOverReason =
+    getRequiredElement<HTMLParagraphElement>('gameover-reason');
+  const gameOverScore = getRequiredElement<HTMLSpanElement>('gameover-score');
+  const gameOverPeakBpm =
+    getRequiredElement<HTMLSpanElement>('gameover-peak-bpm');
+  const gameOverBestCombo = getRequiredElement<HTMLSpanElement>(
+    'gameover-best-combo',
+  );
+  const gameOverSurvived =
+    getRequiredElement<HTMLSpanElement>('gameover-survived');
+  const restartBtn = getRequiredElement<HTMLButtonElement>('restart-btn');
+  const gameOverTelemetryBtn = getRequiredElement<HTMLButtonElement>(
+    'gameover-telemetry-btn',
+  );
+  const gameOverTunerBtn =
+    getRequiredElement<HTMLButtonElement>('gameover-tuner-btn');
 
   const engine = new RhythmGameEngine({ initialBpm: DEFAULT_BPM });
   const audio = new MetronomeAudio(engine.clock);
@@ -274,6 +324,9 @@ async function bootstrap(): Promise<void> {
   };
 
   let displayedGreenProb = engine.getBrainState().greenProbability;
+  let bpmFlashTimeout: number | null = null;
+  let diedAtPerfMs = 0;
+  let lastTelemetryRenderMs = 0;
 
   const triggerHitPulse = (color: number): void => {
     hitPulse.active = true;
@@ -286,6 +339,17 @@ async function bootstrap(): Promise<void> {
     brainPulse.elapsed = 0;
     brainPulse.kind = kind;
     brainPulse.intensity = intensity;
+  };
+
+  const triggerBpmFlash = (): void => {
+    hudBpmCard.classList.add('is-ramping');
+    if (bpmFlashTimeout !== null) {
+      window.clearTimeout(bpmFlashTimeout);
+    }
+    bpmFlashTimeout = window.setTimeout(() => {
+      hudBpmCard.classList.remove('is-ramping');
+      bpmFlashTimeout = null;
+    }, 650);
   };
 
   const renderBrainMeter = (
@@ -377,11 +441,122 @@ async function bootstrap(): Promise<void> {
   };
 
   const updateBpmReadout = (bpm: number): void => {
-    bpmValue.textContent = `${Math.round(bpm)} BPM`;
+    const rounded = Math.round(bpm);
+    bpmValue.textContent = `${rounded} BPM`;
+    bpmSlider.value = String(rounded);
+    hudBpmValue.textContent = String(rounded);
   };
 
-  bpmSlider.value = String(engine.getBpm());
+  const updateRampTag = (tuning: GameTuningConfig): void => {
+    if (!tuning.autoSpeedUpEnabled) {
+      hudBpmRampTag.textContent = 'MANUAL';
+      hudBpmRampTag.classList.add('is-off');
+      return;
+    }
+    const unitSuffix = tuning.bpmIncreaseUnit === 'beats' ? 'b' : 's';
+    hudBpmRampTag.textContent = `+${tuning.bpmIncreaseAmount} / ${tuning.bpmIncreaseInterval}${unitSuffix}`;
+    hudBpmRampTag.classList.remove('is-off');
+  };
+
+  const updateStreakUi = (streak: StreakState): void => {
+    streakValue.textContent = `${streak.value} / ${streak.max}`;
+    streakCombo.textContent = `${streak.combo}x combo`;
+    const widthPct = Math.round(streak.normalized * 100);
+    streakBarFill.style.width = `${widthPct}%`;
+
+    const track = streakBarFill.parentElement;
+    if (track) {
+      track.setAttribute('aria-valuemin', String(streak.deathThreshold));
+      track.setAttribute('aria-valuemax', String(streak.max));
+      track.setAttribute('aria-valuenow', String(streak.value));
+    }
+
+    const isDanger = streak.normalized <= DANGER_ZONE_THRESHOLD;
+    const isCaution = !isDanger && streak.normalized < 0.5;
+    streakBarFill.classList.toggle('is-healthy', !isDanger && !isCaution);
+    streakBarFill.classList.toggle('is-caution', isCaution);
+    streakBarFill.classList.toggle('is-danger', isDanger);
+    hudStreakCard.classList.toggle('is-danger', isDanger);
+  };
+
+  const hideGameOver = (): void => {
+    gameOverOverlay.hidden = true;
+  };
+
+  const showGameOver = (stats: RunStats): void => {
+    audio.stop();
+    diedAtPerfMs = performance.now();
+    updateControlsUi(false);
+
+    gameOverReason.textContent = formatDeathReason(stats.deathReason);
+    gameOverScore.textContent = String(stats.score);
+    gameOverPeakBpm.textContent = `${Math.round(stats.peakBpm)} BPM`;
+    gameOverBestCombo.textContent = `${stats.bestCombo}x`;
+    gameOverSurvived.textContent = `${stats.beatsSurvived}b · ${stats.survivalTimeSec.toFixed(1)}s`;
+    gameOverOverlay.hidden = false;
+    telemetryPanel.render();
+  };
+
+  const startRun = (): void => {
+    hideGameOver();
+    void audio.start((startTimeSec) => {
+      engine.start(startTimeSec);
+      scoreValue.textContent = String(engine.getScore());
+      updateBpmReadout(engine.getBpm());
+      updateStreakUi(engine.getStreakState());
+      updateControlsUi(true);
+      telemetryPanel.render();
+      setFeedback(
+        'Listen to the beat — hit Space on GREEN landings!',
+        'neutral',
+      );
+    });
+  };
+
+  const telemetryPanel = initTelemetryPanel({
+    getTelemetry: () => engine.getTelemetry(),
+    getRunHistory: () => engine.getRunHistory(),
+    getExportPayload: () => engine.getTelemetryExportPayload(),
+    onClearHistory: () => {
+      engine.clearRunHistory();
+    },
+    onOpen: () => {
+      if (
+        window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&
+        tunerPanel.isOpen()
+      ) {
+        tunerPanel.close();
+      }
+    },
+  });
+
+  const tunerPanel = initTunerPanel({
+    getTuning: () => engine.getTuning(),
+    onUpdate: (partial) => {
+      const updated = engine.updateTuning(partial, audio.getCurrentTime());
+      updateBpmReadout(engine.getBpm());
+      updateRampTag(updated);
+      updateStreakUi(engine.getStreakState());
+      if (engine.getStatus() === 'dead' && gameOverOverlay.hidden) {
+        showGameOver(engine.getRunStats(audio.getCurrentTime()));
+      } else if (telemetryPanel.isOpen()) {
+        telemetryPanel.render();
+      }
+      return updated;
+    },
+    onOpen: () => {
+      if (
+        window.innerWidth < DUAL_DRAWER_MIN_VIEWPORT_WIDTH &&
+        telemetryPanel.isOpen()
+      ) {
+        telemetryPanel.close();
+      }
+    },
+  });
+
   updateBpmReadout(engine.getBpm());
+  updateRampTag(engine.getTuning());
+  updateStreakUi(engine.getStreakState());
 
   // Start / Stop button (creates/resumes AudioContext inside user gesture)
   toggleBtn.addEventListener('click', () => {
@@ -389,26 +564,39 @@ async function bootstrap(): Promise<void> {
     if (engine.isRunning()) {
       audio.stop();
       engine.stop();
+      updateBpmReadout(engine.getBpm());
+      hideGameOver();
       updateControlsUi(false);
       setFeedback('Stopped — Press Start to play again', 'neutral');
       return;
     }
 
-    void audio.start((startTimeSec) => {
-      engine.start(startTimeSec);
-      scoreValue.textContent = String(engine.getScore());
-      updateControlsUi(true);
-      setFeedback(
-        'Listen to the beat — hit Space on GREEN landings!',
-        'neutral',
-      );
-    });
+    startRun();
+  });
+
+  // Game Over actions
+  restartBtn.addEventListener('click', () => {
+    restartBtn.blur();
+    startRun();
+  });
+
+  gameOverTelemetryBtn.addEventListener('click', () => {
+    gameOverTelemetryBtn.blur();
+    telemetryPanel.open();
+  });
+
+  gameOverTunerBtn.addEventListener('click', () => {
+    gameOverTunerBtn.blur();
+    tunerPanel.open();
   });
 
   // Reset Brain button (returns cube tendency to neutral 50/50)
   resetBrainBtn.addEventListener('click', () => {
     resetBrainBtn.blur();
     engine.resetBrain();
+    if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+    }
     setFeedback('Brain reset — back to 50% Green / 50% Red', 'neutral');
   });
 
@@ -417,10 +605,44 @@ async function bootstrap(): Promise<void> {
     const requestedBpm = Number(bpmSlider.value);
     const appliedBpm = engine.setBpm(requestedBpm, audio.getCurrentTime());
     updateBpmReadout(appliedBpm);
+    tunerPanel.syncFromTuning(engine.getTuning());
   });
 
-  // Spacebar input handler
+  bpmSlider.addEventListener('change', () => {
+    bpmSlider.blur();
+  });
+
+  // Keyboard input handler (Space for gameplay, Space/R for restart on Game Over, Esc closes drawers)
   window.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (
+      event.code === 'Escape' &&
+      (tunerPanel.isOpen() || telemetryPanel.isOpen())
+    ) {
+      tunerPanel.close();
+      telemetryPanel.close();
+      return;
+    }
+
+    if (isTextEntryFocused()) {
+      return;
+    }
+
+    if (
+      engine.getStatus() === 'dead' &&
+      (event.code === 'Space' ||
+        (event.code === 'KeyR' && !event.ctrlKey && !event.metaKey))
+    ) {
+      event.preventDefault();
+      if (
+        event.repeat ||
+        performance.now() - diedAtPerfMs < POST_DEATH_RESTART_COOLDOWN_MS
+      ) {
+        return;
+      }
+      startRun();
+      return;
+    }
+
     if (event.code !== 'Space' || !engine.isRunning()) {
       return;
     }
@@ -432,6 +654,7 @@ async function bootstrap(): Promise<void> {
 
     const result = engine.judgePress(audio.getCurrentTime());
     scoreValue.textContent = String(result.score);
+    updateStreakUi(result.streak);
 
     const feedback = formatJudgment(result);
     setFeedback(feedback.text, feedback.tone);
@@ -447,6 +670,13 @@ async function bootstrap(): Promise<void> {
       result.outcome === 'too-late'
     ) {
       triggerHitPulse(0xf59e0b);
+    }
+
+    if (result.justDied) {
+      showGameOver(engine.getRunStats(audio.getCurrentTime()));
+    } else if (telemetryPanel.isOpen()) {
+      telemetryPanel.render();
+      lastTelemetryRenderMs = performance.now();
     }
   });
 
@@ -512,12 +742,44 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Detect missed green landings once their +120 ms window has elapsed
-    const missedBeat = engine.consumeMissedGreenBeat(nowSec);
-    if (missedBeat !== null) {
+    // Advance time-driven mechanics: missed greens, avoided reds, BPM ramp-up, death
+    const tick = engine.update(nowSec);
+    if (tick.missedGreenBeat !== null) {
       const greenPct = formatPercent(engine.getBrainState().greenProbability);
-      setFeedback(`MISSED! Green box landed · GREEN now ${greenPct}`, 'miss');
+      const penalty = engine.getTuning().missedGreenPenalty;
+      const penaltyText = penalty > 0 ? ` · Streak -${penalty}` : '';
+      setFeedback(
+        `MISSED! Green box landed${penaltyText} · GREEN ${greenPct}`,
+        'miss',
+      );
       triggerBrainPulse('warn', 0.65);
+      updateStreakUi(tick.streak);
+    } else if (tick.avoidedRedBeat !== null && tick.avoidedRedDelta > 0) {
+      updateStreakUi(tick.streak);
+      setFeedback(`Nice avoid! Streak +${tick.avoidedRedDelta}`, 'hit');
+    }
+
+    if (tick.bpmChanged) {
+      updateBpmReadout(tick.currentBpm);
+      triggerBpmFlash();
+      if (tick.missedGreenBeat === null) {
+        setFeedback(`SPEED UP! ${Math.round(tick.currentBpm)} BPM`, 'boost');
+      }
+    }
+
+    if (tick.justDied) {
+      showGameOver(tick.stats);
+    } else if (telemetryPanel.isOpen() && engine.isRunning()) {
+      const nowPerfMs = performance.now();
+      if (
+        tick.missedGreenBeat !== null ||
+        tick.avoidedRedBeat !== null ||
+        tick.bpmChanged ||
+        nowPerfMs - lastTelemetryRenderMs >= TELEMETRY_REFRESH_INTERVAL_MS
+      ) {
+        telemetryPanel.render();
+        lastTelemetryRenderMs = nowPerfMs;
+      }
     }
 
     // Smoothly animate cube brain tendency meter and reinforcement/miss pulse
