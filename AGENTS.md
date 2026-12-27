@@ -33,6 +33,12 @@ All five commands must exit with status `0`. When modifying `package.json` or `p
 npm audit --omit=dev --audit-level=high
 ```
 
+When modifying files under `.github/workflows/`, also run [actionlint](https://github.com/rhysd/actionlint) (with `shellcheck` installed on `PATH`) to match the workflow lint step in `.github/workflows/ci.yml`:
+
+```bash
+actionlint
+```
+
 See [Available Scripts](README.md#available-scripts) for what each script does, including lint and format commands.
 
 ## Linting and Formatting
