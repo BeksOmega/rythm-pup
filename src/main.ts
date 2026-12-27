@@ -868,6 +868,11 @@ async function bootstrap(): Promise<void> {
         : 'PUP BRAIN BY TRIGGER · ALL ACTIVE';
     } else if (nextStep) {
       const nextTag = formatNextUnlockLabel(nextStep).toUpperCase();
+      const currentStep = PROGRESSION_STEPS[brainState.unlockedStepCount - 1];
+      const practiceLabel =
+        currentStep?.kind === 'behavior'
+          ? `PRACTICE ${BEHAVIOR_LABELS[currentStep.behaviors[0]]} ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired}`
+          : `PRACTICE ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired}`;
       const showPractice =
         brainState.stepPracticeRequired > 0 &&
         brainState.stepPracticeCount < brainState.stepPracticeRequired;
@@ -877,7 +882,7 @@ async function bootstrap(): Promise<void> {
           : `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps}`;
       } else {
         brainTitleLabel.text = showPractice
-          ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · PRACTICE ${brainState.stepPracticeCount}/${brainState.stepPracticeRequired} · NEXT: ${nextTag}`
+          ? `PUP BRAIN · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · ${practiceLabel} · NEXT: ${nextTag}`
           : `PUP BRAIN BY TRIGGER · STEP ${brainState.unlockedStepCount}/${brainState.totalSteps} · NEXT: ${nextTag}`;
       }
     } else {
