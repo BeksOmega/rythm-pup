@@ -395,6 +395,7 @@ export class RhythmGameEngine {
     this.clock.setBpm(this.tuning.startingBpm, startTimeSec);
     this.clock.start(startTimeSec);
     this.peakBpm = this.clock.getBpm();
+    this.nextTrigger = this.brain.chooseTrigger();
   }
 
   stop(): void {
@@ -504,6 +505,39 @@ export class RhythmGameEngine {
       avoidedRedDelta: avoidedRed?.delta ?? 0,
       unlockedStep: avoidedRed?.unlockedStep ?? null,
     });
+  }
+
+  /**
+   * Read-only lookup returning the active or upcoming trigger for a 2-beat cycle
+   * (where even beat `2 * cycleIndex` is the jump beat), or `null` if unavailable.
+   * Safe for the audio lookahead scheduler: never mutates cycles, brain, or telemetry.
+   */
+  getTriggerForCycle(cycleIndex: number): TriggerType | null {
+    if (!this.isRunning() || !Number.isInteger(cycleIndex) || cycleIndex < 0) {
+      return null;
+    }
+
+    const existing = this.findCycle(cycleIndex);
+    if (existing) {
+      return existing.trigger;
+    }
+
+    const expectedNextCycleIndex =
+      this.currentCycle === null ? 0 : this.currentCycle.index + 1;
+    if (cycleIndex === expectedNextCycleIndex) {
+      const queued = this.showcaseQueue[0];
+      if (queued) {
+        return queued.trigger;
+      }
+      if (
+        this.nextTrigger !== null &&
+        this.brain.isTriggerUnlocked(this.nextTrigger)
+      ) {
+        return this.nextTrigger;
+      }
+    }
+
+    return null;
   }
 
   /**
