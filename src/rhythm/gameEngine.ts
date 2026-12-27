@@ -462,7 +462,7 @@ export class RhythmGameEngine {
       this.streakTracker.getState().normalized,
     );
 
-    const missedGreen = this.consumeMissedGreenCycle(timeSec);
+    const missedGreen = this.consumeMissedGreenBeat(timeSec);
     if (this.status === 'dead') {
       return buildResult({
         missedGreenBeat: missedGreen?.beat ?? null,
@@ -632,13 +632,9 @@ export class RhythmGameEngine {
   /**
    * Checks whether a green landing beat has passed its +120 ms window without
    * being judged. Applies a small downward nudge to green probability and
-   * streak penalty, returning the missed beat index at most once per beat.
+   * streak penalty, returning `{ beat, trigger, behavior }` at most once per beat.
    */
-  consumeMissedGreenBeat(timeSec: number): number | null {
-    return this.consumeMissedGreenCycle(timeSec)?.beat ?? null;
-  }
-
-  private consumeMissedGreenCycle(timeSec: number): {
+  consumeMissedGreenBeat(timeSec: number): {
     beat: number;
     trigger: TriggerType;
     behavior: BehaviorType;

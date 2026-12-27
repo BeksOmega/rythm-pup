@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TriggerType } from '../rhythm/behaviors';
 import {
   CubeBrain,
   DEFAULT_GREEN_MISS_STEP,
@@ -11,6 +12,12 @@ import {
   MIN_GREEN_PROBABILITY,
   STEP_PRACTICE_JUDGMENTS_REQUIRED,
 } from '../rhythm/cubeBrain';
+
+const unlockedBehaviors = (brain: CubeBrain, trigger: TriggerType) =>
+  brain
+    .getTriggerState(trigger)
+    .behaviors.filter((b) => b.unlocked)
+    .map((b) => b.behavior);
 
 describe('CubeBrain', () => {
   it('starts neutral at 50/50 good vs. bad with Step 1 (Tree: sniff & bark) unlocked by default', () => {
@@ -29,7 +36,7 @@ describe('CubeBrain', () => {
     expect(state.stepPracticeCount).toBe(0);
     expect(state.stepPracticeRequired).toBe(0);
     expect(state.unlockedTriggers).toEqual(['tree']);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual(['sniff', 'bark']);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'bark']);
     expect(brain.greenReinforcementStep).toBe(0.06);
     expect(brain.redReinforcementStep).toBe(0.18);
     expect(brain.greenMissStep).toBe(0.04);
@@ -340,7 +347,7 @@ describe('CubeBrain', () => {
 
     // Step 1: only Tree is unlocked with sniff & bark (pee never spawns)
     expect(brain.getUnlockedTriggers()).toEqual(['tree']);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual(['sniff', 'bark']);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'bark']);
     expect(brain.chooseTrigger()).toBe('tree');
     expect(sampleAllRolls('tree')).toEqual(new Set(['sniff', 'bark']));
 
@@ -360,7 +367,7 @@ describe('CubeBrain', () => {
       behaviors: ['sniff', 'bark'],
     });
     expect(brain.getUnlockedTriggers()).toEqual(['tree', 'other_dog']);
-    expect(brain.getUnlockedBehaviors('other_dog')).toEqual(['sniff', 'bark']);
+    expect(unlockedBehaviors(brain, 'other_dog')).toEqual(['sniff', 'bark']);
     expect(sampleAllRolls('other_dog')).toEqual(new Set(['sniff', 'bark']));
     expect(sampleAllRolls('tree')).toEqual(new Set(['sniff', 'bark']));
 
@@ -390,11 +397,7 @@ describe('CubeBrain', () => {
       behaviors: ['pee'],
     });
     expect(brain.getState().unlockedStepCount).toBe(3);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual([
-      'sniff',
-      'pee',
-      'bark',
-    ]);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'pee', 'bark']);
     expect(sampleAllRolls('tree')).toEqual(new Set(['sniff', 'pee', 'bark']));
     // Other Dog still has wag locked
     expect(sampleAllRolls('other_dog')).toEqual(new Set(['sniff', 'bark']));
@@ -519,7 +522,7 @@ describe('CubeBrain', () => {
     brain.reset();
     expect(brain.getState().unlockedStepCount).toBe(1);
     expect(brain.getUnlockedTriggers()).toEqual(['tree']);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual(['sniff', 'bark']);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'bark']);
     expect(brain.getTriggerState('other_dog').unlocked).toBe(false);
     expect(brain.getTriggerState('person').unlocked).toBe(false);
     expect(brain.getTriggerState('squirrel').unlocked).toBe(false);
@@ -719,11 +722,7 @@ describe('CubeBrain', () => {
       'person',
       'squirrel',
     ]);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual([
-      'sniff',
-      'pee',
-      'bark',
-    ]);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'pee', 'bark']);
 
     // Train Tree to 70% while Off (still < 75%)
     brain.reinforce('tree', 'sniff');
@@ -734,7 +733,7 @@ describe('CubeBrain', () => {
     brain.setProgressiveTriggers(true);
     expect(brain.getState().unlockedStepCount).toBe(1);
     expect(brain.getUnlockedTriggers()).toEqual(['tree']);
-    expect(brain.getUnlockedBehaviors('tree')).toEqual(['sniff', 'bark']);
+    expect(unlockedBehaviors(brain, 'tree')).toEqual(['sniff', 'bark']);
 
     // Lowering threshold to 65% immediately unlocks Step 2 (Other Dog: sniff & bark)
     const thresholdUnlock = brain.setTriggerUnlockThreshold(0.65);

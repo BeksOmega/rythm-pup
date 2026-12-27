@@ -208,12 +208,6 @@ export class CubeBrain {
     return TRIGGERS.filter((trigger) => this.isTriggerUnlocked(trigger));
   }
 
-  getUnlockedBehaviors(trigger: TriggerType): BehaviorType[] {
-    return TRIGGER_BEHAVIORS[trigger]
-      .filter((spec) => this.isBehaviorUnlocked(trigger, spec.behavior))
-      .map((spec) => spec.behavior);
-  }
-
   setProgressiveTriggers(enabled: boolean): void {
     if (this.progressiveTriggersEnabled === enabled) {
       return;

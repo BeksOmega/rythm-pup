@@ -268,7 +268,7 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(engine.consumeMissedGreenBeat(0.6)).toBeNull();
 
     // Past window at +130 ms -> reported once
-    expect(engine.consumeMissedGreenBeat(0.63)).toBe(1);
+    expect(engine.consumeMissedGreenBeat(0.63)?.beat).toBe(1);
 
     // Subsequent calls for the same beat return null
     expect(engine.consumeMissedGreenBeat(0.7)).toBeNull();
@@ -288,7 +288,7 @@ describe('Spacebar ±120 ms hit window & scoring', () => {
     expect(engine.getVisualState(1.025).boxColor).toBe('red');
 
     // Cycle 0's missed green beat (beat 1) is still detected once via previousCycle
-    expect(engine.consumeMissedGreenBeat(1.025)).toBe(1);
+    expect(engine.consumeMissedGreenBeat(1.025)?.beat).toBe(1);
     expect(engine.consumeMissedGreenBeat(1.05)).toBeNull();
   });
 
@@ -441,7 +441,7 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.6);
 
     // Missed green beat on cycle 1 lowers tree green probability once by greenMissStep (0.60 -> 0.56)
-    expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
+    expect(engine.consumeMissedGreenBeat(1.7)?.beat).toBe(3);
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.56);
 
     // Additional miss checks or another late press on the same cycle do not double-penalize
@@ -487,18 +487,18 @@ describe('CubeBrain integration with RhythmGameEngine', () => {
 
     // Cycle 1 is green; missing beat 3 (t = 1.5s) dips tree green 0.60 -> 0.54
     expect(engine.getVisualState(1.25).boxColor).toBe('green');
-    expect(engine.consumeMissedGreenBeat(1.7)).toBe(3);
+    expect(engine.consumeMissedGreenBeat(1.7)?.beat).toBe(3);
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.54);
 
     // Cycle 2 is green; missing beat 5 (t = 2.5s) dips tree green 0.54 -> 0.50 (clamped at 50% floor)
     expect(engine.getVisualState(2.25).boxColor).toBe('green');
-    expect(engine.consumeMissedGreenBeat(2.7)).toBe(5);
+    expect(engine.consumeMissedGreenBeat(2.7)?.beat).toBe(5);
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
     expect(engine.getBrainState().triggers.tree.redProbability).toBe(0.5);
 
     // Cycle 3 is green; missing beat 7 (t = 3.5s) stays clamped at 0.50
     expect(engine.getVisualState(3.25).boxColor).toBe('green');
-    expect(engine.consumeMissedGreenBeat(3.7)).toBe(7);
+    expect(engine.consumeMissedGreenBeat(3.7)?.beat).toBe(7);
     expect(engine.getBrainState().triggers.tree.greenProbability).toBe(0.5);
     expect(engine.getBrainState().triggers.tree.redProbability).toBe(0.5);
   });
