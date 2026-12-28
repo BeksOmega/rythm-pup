@@ -119,9 +119,20 @@ export interface EngineTickResult {
   stats: RunStats;
 }
 
+interface PreviousCycleSnapshot {
+  readonly trigger: TriggerType;
+  readonly behavior: BehaviorType;
+}
+
 export interface VisualState {
   isJumpBeat: boolean;
   isLandingBeat: boolean;
+  /** Discrete beat index (Math.floor(beatFloat)), or -1 when idle. */
+  beatIndex: number;
+  /** Fractional progress within the current beat in [0, 1), or 0 when idle. */
+  beatPhase: number;
+  /** Current 2-beat cycle index, or -1 when idle. */
+  cycleIndex: number;
   /** Normalized parabolic jump height in [0, 1]. 0 when resting or stopped. */
   jumpHeight: number;
   /** Current box color: neutral when idle/pre-beat-0, green/red per 2-beat cycle. */
@@ -132,6 +143,8 @@ export interface VisualState {
   nextTrigger: TriggerType | null;
   /** Active pup reaction behavior for the current 2-beat cycle, or null when idle. */
   behavior: BehaviorType | null;
+  /** Immediately preceding cycle (index = cycleIndex - 1) for exit animation, or null. */
+  previousCycle: PreviousCycleSnapshot | null;
   /** Visual metronome pulse strength in [0, 1], peaking at the start of every beat. */
   beatPulse: number;
 }
@@ -139,11 +152,15 @@ export interface VisualState {
 const IDLE_VISUAL_STATE: VisualState = {
   isJumpBeat: false,
   isLandingBeat: false,
+  beatIndex: -1,
+  beatPhase: 0,
+  cycleIndex: -1,
   jumpHeight: 0,
   boxColor: 'neutral',
   trigger: null,
   nextTrigger: null,
   behavior: null,
+  previousCycle: null,
   beatPulse: 0,
 };
 
@@ -623,14 +640,26 @@ export class RhythmGameEngine {
     const jumpHeight = beat.isJumpBeat ? computeJumpHeight(beat.phase) : 0;
     const beatPulse = Math.max(0, 1 - beat.phase * 4);
 
+    const previousCycle =
+      this.previousCycle && this.previousCycle.index === cycleIndex - 1
+        ? {
+            trigger: this.previousCycle.trigger,
+            behavior: this.previousCycle.behavior,
+          }
+        : null;
+
     return {
       isJumpBeat: beat.isJumpBeat,
       isLandingBeat: beat.isLandingBeat,
+      beatIndex: beat.beatIndex,
+      beatPhase: beat.phase,
+      cycleIndex,
       jumpHeight,
       boxColor: cycle.color,
       trigger: cycle.trigger,
       nextTrigger: this.nextTrigger,
       behavior: cycle.behavior,
+      previousCycle,
       beatPulse,
     };
   }
