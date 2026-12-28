@@ -31,10 +31,97 @@ npm run dev
 | `npm run check` | Run strict Biome lint, format, and assist checks, failing on warnings (`biome ci --error-on-warnings .`) |
 | `npm run knip` | Check for unused files, exports, exported types, and npm dependencies with Knip (`knip`) |
 | `npm run unused-deps` | Check for unused, unlisted, or unresolved npm dependencies with Knip (`knip --dependencies`) |
+| `npm run posterize -- ...` | Run the CLI image posterization pipeline on a file or directory using committed JSON presets |
+
+## Image Posterization Pipeline
+
+Use the reusable CLI pipeline (`npm run posterize`) to process raw raster assets (`.png`, `.webp`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.avif`, `.gif`) into the game's "crispified" early-2010s Doge meme aesthetic—flattened posterized color bands, punchy contrast/saturation, crisp outlines, and preserved alpha transparency.
+
+### CLI Usage
+
+```bash
+# List committed presets in presets/posterize/
+npm run posterize -- --list-presets
+
+# Show all options and examples
+npm run posterize -- --help
+
+# Posterize a single transparent sprite using the committed "sprite" preset
+npm run posterize -- --input raw/doge.png --output out/doge.png --preset sprite
+
+# Batch-posterize a directory of backgrounds using the committed "background" preset
+npm run posterize -- --input raw/backgrounds --output out/backgrounds --preset background
+
+# Use a custom preset JSON file by path
+npm run posterize -- -i raw/prop.webp -o out/prop.webp -p ./my-preset.json
+```
+
+### Preset Format & Adding New Presets
+
+Committed presets live in `presets/posterize/*.json` (`background.json` and `sprite.json` are included as starters). To add a new committed preset, create `presets/posterize/<preset-name>.json` following this schema—it will immediately appear in `--list-presets` and be selectable via `--preset <preset-name>`:
+
+```json
+{
+  "name": "sprite",
+  "description": "Short summary shown by --list-presets.",
+  "levels": 5,
+  "smooth": 0,
+  "contrast": 1.22,
+  "saturation": 1.28,
+  "brightness": 1.02,
+  "sharpen": {
+    "sigma": 1.2,
+    "strength": 1.6
+  },
+  "outline": {
+    "enabled": true,
+    "threshold": 36,
+    "strength": 0.88,
+    "color": "#1a1412",
+    "alphaEdge": true,
+    "alphaThreshold": 128
+  },
+  "preserveAlpha": true
+}
+```
+
+| Field | Range / Type | Description |
+| --- | --- | --- |
+| `name` | non-empty `string` | Display name for the preset |
+| `description` | non-empty `string` | Summary printed by `--list-presets` |
+| `levels` | integer `2–32` | Quantization bands per RGB channel (lower = flatter color bands) |
+| `smooth` | `0` or odd integer `3–9` | Optional median pre-filter window size to reduce noise before posterizing (`0` disables) |
+| `contrast` | number `0.5–3.0` | Linear contrast multiplier around mid-gray (`1.0` = neutral) |
+| `saturation` | number `0.0–3.0` | Color saturation multiplier (`1.0` = neutral) |
+| `brightness` | number `0.5–2.0` | Brightness multiplier (`1.0` = neutral) |
+| `sharpen.sigma` | number `0.3–10.0` | Sharpening Gaussian radius |
+| `sharpen.strength` | number `0.0–5.0` | Sharpening strength on edges (`0` disables sharpening) |
+| `outline.enabled` | `boolean` | Enable crisp outline overlay |
+| `outline.threshold` | number `1–255` | Sobel edge gradient threshold for internal outlines (lower = more edges outlined) |
+| `outline.strength` | number `0.0–1.0` | Opacity of the outline color blended onto detected edges |
+| `outline.color` | `#RRGGBB` hex string | Ink color used for outlines |
+| `outline.alphaEdge` | `boolean` | Outline opaque pixels bordering transparent pixels (recommended for cutout sprites) |
+| `outline.alphaThreshold` | integer `1–255` | Alpha cutoff separating opaque pixels from transparency |
+| `preserveAlpha` | `boolean` | Preserve original pixel transparency (`false` flattens onto an opaque white background) |
+
+Presets are validated at runtime; missing fields, out-of-range values, invalid hex colors, or unknown keys fail immediately with a detailed error listing every issue.
 
 ## Project Structure
 
 ```text
+presets/
+└── posterize/
+    ├── background.json              # Posterization preset for backgrounds
+    └── sprite.json                  # Crispified Doge meme preset for transparent sprites
+scripts/
+└── posterize/
+    ├── __tests__/
+    │   ├── cli.test.ts              # CLI integration and argument-handling tests
+    │   ├── presets.test.ts          # Preset discovery and runtime validation tests
+    │   └── processor.test.ts        # Posterization, alpha preservation, and outline tests
+    ├── cli.ts                       # CLI entrypoint (`npm run posterize`)
+    ├── presets.ts                   # Preset schema types, loader, and runtime validator
+    └── processor.ts                 # Sharp-backed posterization and outline pipeline
 src/
 ├── __tests__/
 │   ├── behaviors.test.ts            # Unit tests for trigger-behavior mappings and progression steps

@@ -1,0 +1,22 @@
+{
+  "name": "background",
+  "description": "Posterized background preset with broad flattened color bands, gentle noise smoothing, and subtle internal outlines so foreground sprites stay readable.",
+  "levels": 6,
+  "smooth": 3,
+  "contrast": 1.12,
+  "saturation": 1.15,
+  "brightness": 1.0,
+  "sharpen": {
+    "sigma": 0.9,
+    "strength": 1.0
+  },
+  "outline": {
+    "enabled": true,
+    "threshold": 54,
+    "strength": 0.45,
+    "color": "#1c1614",
+    "alphaEdge": false,
+    "alphaThreshold": 128
+  },
+  "preserveAlpha": true
+}

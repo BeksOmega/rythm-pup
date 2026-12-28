@@ -1,0 +1,231 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PosterizePreset } from '../presets.ts';
+import {
+  posterizeBuffer,
+  posterizeDirectory,
+  posterizeFile,
+} from '../processor.ts';
+
+function makeBasePreset(
+  overrides: Partial<PosterizePreset> = {},
+): PosterizePreset {
+  return {
+    name: 'test',
+    description: 'Synthetic test preset',
+    levels: 4,
+    smooth: 0,
+    contrast: 1.0,
+    saturation: 1.0,
+    brightness: 1.0,
+    sharpen: { sigma: 1.0, strength: 0 },
+    outline: {
+      enabled: false,
+      threshold: 40,
+      strength: 0.9,
+      color: '#000000',
+      alphaEdge: false,
+      alphaThreshold: 128,
+    },
+    preserveAlpha: true,
+    ...overrides,
+  };
+}
+
+async function createGradientPng(): Promise<Buffer> {
+  const width = 64;
+  const height = 8;
+  const raw = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const v = Math.round((x / (width - 1)) * 255);
+      raw[i] = v;
+      raw[i + 1] = 255 - v;
+      raw[i + 2] = Math.round((v + 64) % 256);
+      raw[i + 3] = 255;
+    }
+  }
+  return sharp(raw, { raw: { width, height, channels: 4 } })
+    .png()
+    .toBuffer();
+}
+
+async function createTransparentSpritePng(): Promise<Buffer> {
+  const width = 16;
+  const height = 16;
+  const raw = Buffer.alloc(width * height * 4, 0);
+
+  for (let y = 4; y < 12; y++) {
+    for (let x = 4; x < 12; x++) {
+      const i = (y * width + x) * 4;
+      // Split interior into bright yellow (left) and bright blue (right) for internal edge testing.
+      const isLeft = x < 8;
+      raw[i] = isLeft ? 240 : 20;
+      raw[i + 1] = isLeft ? 210 : 80;
+      raw[i + 2] = isLeft ? 60 : 240;
+      // Give one corner pixel semi-transparency to verify alpha preservation.
+      raw[i + 3] = x === 4 && y === 4 ? 120 : 255;
+    }
+  }
+
+  return sharp(raw, { raw: { width, height, channels: 4 } })
+    .png()
+    .toBuffer();
+}
+
+describe('posterize image processor', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    for (const dir of tempDirs.splice(0)) {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  async function makeTempDir(): Promise<string> {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'rythm-pup-proc-'));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  it('reduces per-channel colors to at most preset.levels on a smooth gradient', async () => {
+    const input = await createGradientPng();
+    const preset = makeBasePreset({ levels: 4 });
+
+    const result = await posterizeBuffer(input, preset);
+    const reds = new Set<number>();
+    const greens = new Set<number>();
+    const blues = new Set<number>();
+
+    for (let i = 0; i < result.data.length; i += 4) {
+      reds.add(result.data[i]);
+      greens.add(result.data[i + 1]);
+      blues.add(result.data[i + 2]);
+    }
+
+    expect(reds.size).toBeLessThanOrEqual(4);
+    expect(greens.size).toBeLessThanOrEqual(4);
+    expect(blues.size).toBeLessThanOrEqual(4);
+    expect(reds.has(0)).toBe(true);
+    expect(reds.has(255)).toBe(true);
+  });
+
+  it('preserves transparent, semi-transparent, and opaque alpha values when preserveAlpha is true', async () => {
+    const input = await createTransparentSpritePng();
+    const preset = makeBasePreset({
+      levels: 4,
+      smooth: 3,
+      outline: {
+        enabled: true,
+        threshold: 30,
+        strength: 1.0,
+        color: '#000000',
+        alphaEdge: true,
+        alphaThreshold: 128,
+      },
+      preserveAlpha: true,
+    });
+
+    const result = await posterizeBuffer(input, preset);
+    const alphaAt = (x: number, y: number) =>
+      result.data[(y * result.width + x) * 4 + 3];
+
+    expect(alphaAt(0, 0)).toBe(0);
+    expect(alphaAt(3, 8)).toBe(0);
+    expect(alphaAt(4, 4)).toBe(120);
+    expect(alphaAt(8, 8)).toBe(255);
+
+    // Transparent pixels must remain clean (no RGB bleed from outline).
+    const transparentPixelIdx = (8 * result.width + 3) * 4;
+    expect(result.data[transparentPixelIdx]).toBe(0);
+    expect(result.data[transparentPixelIdx + 1]).toBe(0);
+    expect(result.data[transparentPixelIdx + 2]).toBe(0);
+  });
+
+  it('flattens alpha to fully opaque when preserveAlpha is false', async () => {
+    const input = await createTransparentSpritePng();
+    const preset = makeBasePreset({ preserveAlpha: false });
+
+    const result = await posterizeBuffer(input, preset);
+    for (let i = 3; i < result.data.length; i += 4) {
+      expect(result.data[i]).toBe(255);
+    }
+  });
+
+  it('applies crisp dark outlines on both alpha silhouette edges and internal color boundaries', async () => {
+    const input = await createTransparentSpritePng();
+    const outlined = await posterizeBuffer(
+      input,
+      makeBasePreset({
+        levels: 4,
+        outline: {
+          enabled: true,
+          threshold: 30,
+          strength: 1.0,
+          color: '#101010',
+          alphaEdge: true,
+          alphaThreshold: 128,
+        },
+      }),
+    );
+
+    const pixelAt = (x: number, y: number) => {
+      const idx = (y * outlined.width + x) * 4;
+      return [
+        outlined.data[idx],
+        outlined.data[idx + 1],
+        outlined.data[idx + 2],
+      ];
+    };
+
+    // Opaque pixel bordering transparent space (x=4, y=6) gets silhouette outline.
+    expect(pixelAt(4, 6)).toEqual([16, 16, 16]);
+    // Internal high-contrast boundary between yellow and blue (x=7, y=8) gets internal outline.
+    expect(pixelAt(7, 8)).toEqual([16, 16, 16]);
+    // Interior flat region (x=6, y=8) stays bright yellow rather than outlined.
+    expect(pixelAt(6, 8)[0]).toBeGreaterThan(150);
+  });
+
+  it('writes PNG and WebP files and batch-processes nested directories safely', async () => {
+    const root = await makeTempDir();
+    const inputDir = path.join(root, 'input');
+    const nestedDir = path.join(inputDir, 'nested');
+    const outputDir = path.join(inputDir, 'out'); // Intentionally nested inside inputDir.
+
+    const spritePng = await createTransparentSpritePng();
+    const gradientPng = await createGradientPng();
+    const preset = makeBasePreset({ levels: 5 });
+
+    const singleOutWebp = path.join(root, 'single', 'sprite.webp');
+    const singleInPng = path.join(root, 'single-in.png');
+    await writeFile(singleInPng, spritePng);
+
+    const singleRes = await posterizeFile(singleInPng, singleOutWebp, preset);
+    expect(singleRes.width).toBe(16);
+    expect(singleRes.height).toBe(16);
+    const webpMeta = await sharp(singleOutWebp).metadata();
+    expect(webpMeta.format).toBe('webp');
+    expect(webpMeta.hasAlpha).toBe(true);
+
+    // Prepare nested directory with 2 images and 1 non-image file.
+    await posterizeFile(singleInPng, path.join(inputDir, 'a.png'), preset);
+    await writeFile(path.join(nestedDir, 'b.png'), gradientPng).catch(
+      async () => {
+        const { mkdir } = await import('node:fs/promises');
+        await mkdir(nestedDir, { recursive: true });
+        await writeFile(path.join(nestedDir, 'b.png'), gradientPng);
+      },
+    );
+    await writeFile(path.join(inputDir, 'notes.txt'), 'ignore me');
+
+    const batchResults = await posterizeDirectory(inputDir, outputDir, preset);
+    expect(batchResults).toHaveLength(2);
+    expect(
+      batchResults.map((r) => path.relative(outputDir, r.outputPath)),
+    ).toEqual(['a.png', path.join('nested', 'b.png')]);
+  });
+});
