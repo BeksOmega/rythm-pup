@@ -193,6 +193,69 @@ describe('posterize image processor', () => {
     expect(pixelAt(6, 8)[0]).toBeGreaterThan(150);
   });
 
+  it('ignores isolated high-contrast speckles during internal edge detection while preserving structural contours', async () => {
+    const width = 24;
+    const height = 24;
+    const raw = Buffer.alloc(width * height * 4);
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // Left half (x < 18) is warm tan; right strip (x >= 18) is dark brown (real contour).
+        const isRight = x >= 18;
+        raw[i] = isRight ? 30 : 220;
+        raw[i + 1] = isRight ? 20 : 180;
+        raw[i + 2] = isRight ? 15 : 110;
+        raw[i + 3] = 255;
+      }
+    }
+
+    // Plant an isolated 1px black speckle in the middle of the flat tan region.
+    const speckleIdx = (12 * width + 8) * 4;
+    raw[speckleIdx] = 0;
+    raw[speckleIdx + 1] = 0;
+    raw[speckleIdx + 2] = 0;
+
+    const input = await sharp(raw, { raw: { width, height, channels: 4 } })
+      .png()
+      .toBuffer();
+
+    const result = await posterizeBuffer(
+      input,
+      makeBasePreset({
+        levels: 5,
+        smooth: 0,
+        sharpen: { sigma: 1.0, strength: 1.5 },
+        outline: {
+          enabled: true,
+          threshold: 40,
+          strength: 1.0,
+          thickness: 2,
+          color: '#050505',
+          alphaEdge: false,
+          alphaThreshold: 128,
+        },
+      }),
+    );
+
+    const isOutlineColor = (x: number, y: number) => {
+      const idx = (y * result.width + x) * 4;
+      return (
+        result.data[idx] === 5 &&
+        result.data[idx + 1] === 5 &&
+        result.data[idx + 2] === 5
+      );
+    };
+
+    // Real structural contour at x=17..18 is outlined.
+    expect(isOutlineColor(18, 12)).toBe(true);
+    // Pixels around the isolated 1px speckle at (8, 12) must not be turned into an outline spot.
+    expect(isOutlineColor(7, 12)).toBe(false);
+    expect(isOutlineColor(9, 12)).toBe(false);
+    expect(isOutlineColor(8, 11)).toBe(false);
+    expect(isOutlineColor(8, 13)).toBe(false);
+  });
+
   it('dilates both internal and alpha-silhouette outlines when outline.thickness > 1 without bleeding into transparency', async () => {
     const input = await createTransparentSpritePng();
     const baseOutline = {

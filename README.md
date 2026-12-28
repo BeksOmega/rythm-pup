@@ -65,18 +65,18 @@ Committed presets live in `presets/posterize/*.json` (`background.json` and `spr
   "name": "sprite",
   "description": "Short summary shown by --list-presets.",
   "levels": 5,
-  "smooth": 0,
-  "contrast": 1.22,
-  "saturation": 1.28,
+  "smooth": 5,
+  "contrast": 1.18,
+  "saturation": 1.24,
   "brightness": 1.02,
   "sharpen": {
-    "sigma": 1.2,
-    "strength": 1.6
+    "sigma": 1.0,
+    "strength": 0.7
   },
   "outline": {
     "enabled": true,
-    "threshold": 36,
-    "strength": 0.88,
+    "threshold": 54,
+    "strength": 0.85,
     "thickness": 1,
     "color": "#1a1412",
     "alphaEdge": true,

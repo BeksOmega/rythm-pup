@@ -102,6 +102,72 @@ function hasTransparentNeighbor(
   return false;
 }
 
+const EDGE_MEDIAN_SIZE = 3;
+const MIN_INTERNAL_EDGE_PIXELS = 6;
+
+function filterSpeckles(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  minComponentPixels: number,
+): Uint8Array {
+  const cleaned = new Uint8Array(mask.length);
+  const visited = new Uint8Array(mask.length);
+  const stack: number[] = [];
+  const component: number[] = [];
+
+  for (let start = 0; start < mask.length; start++) {
+    if (mask[start] === 0 || visited[start] === 1) {
+      continue;
+    }
+
+    stack.length = 0;
+    component.length = 0;
+    stack.push(start);
+    visited[start] = 1;
+
+    while (stack.length > 0) {
+      const idx = stack.pop();
+      if (idx === undefined) {
+        break;
+      }
+      component.push(idx);
+      const x = idx % width;
+      const y = (idx - x) / width;
+
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) {
+          continue;
+        }
+        const rowOffset = ny * width;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) {
+            continue;
+          }
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) {
+            continue;
+          }
+          const neighbor = rowOffset + nx;
+          if (mask[neighbor] === 1 && visited[neighbor] === 0) {
+            visited[neighbor] = 1;
+            stack.push(neighbor);
+          }
+        }
+      }
+    }
+
+    if (component.length >= minComponentPixels) {
+      for (const idx of component) {
+        cleaned[idx] = 1;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
 function dilateMask(
   mask: Uint8Array,
   width: number,
@@ -160,18 +226,20 @@ export async function posterizeBuffer(
     originalAlpha[i] = original.data[i * 4 + 3];
   }
 
-  let pipeline = sharp(inputBuffer).ensureAlpha();
+  let basePipeline = sharp(inputBuffer).ensureAlpha();
 
   if (!preset.preserveAlpha) {
-    pipeline = pipeline.flatten({ background: '#ffffff' }).ensureAlpha();
+    basePipeline = basePipeline
+      .flatten({ background: '#ffffff' })
+      .ensureAlpha();
   }
 
   if (preset.smooth >= 3) {
-    pipeline = pipeline.median(preset.smooth);
+    basePipeline = basePipeline.median(preset.smooth);
   }
 
   if (preset.brightness !== 1 || preset.saturation !== 1) {
-    pipeline = pipeline.modulate({
+    basePipeline = basePipeline.modulate({
       brightness: preset.brightness,
       saturation: preset.saturation,
     });
@@ -179,17 +247,18 @@ export async function posterizeBuffer(
 
   if (preset.contrast !== 1) {
     const offset = -(128 * preset.contrast) + 128;
-    pipeline = pipeline.linear(preset.contrast, offset);
+    basePipeline = basePipeline.linear(preset.contrast, offset);
   }
 
-  if (preset.sharpen.strength > 0) {
-    pipeline = pipeline.sharpen({
-      sigma: preset.sharpen.sigma,
-      m2: preset.sharpen.strength,
-    });
-  }
+  const colorPipeline =
+    preset.sharpen.strength > 0
+      ? basePipeline.clone().sharpen({
+          sigma: preset.sharpen.sigma,
+          m2: preset.sharpen.strength,
+        })
+      : basePipeline.clone();
 
-  const styled = await pipeline.raw().toBuffer();
+  const styled = await colorPipeline.raw().toBuffer();
   const output = Buffer.allocUnsafe(pixelCount * 4);
 
   for (let i = 0; i < pixelCount; i++) {
@@ -215,7 +284,13 @@ export async function posterizeBuffer(
     const { threshold, strength, thickness, alphaEdge, alphaThreshold } =
       preset.outline;
     const keep = 1 - strength;
-    const edgeMask = new Uint8Array(pixelCount);
+    const edgeSource = await basePipeline
+      .clone()
+      .median(EDGE_MEDIAN_SIZE)
+      .raw()
+      .toBuffer();
+    const silhouetteMask = new Uint8Array(pixelCount);
+    const internalMask = new Uint8Array(pixelCount);
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -237,13 +312,26 @@ export async function posterizeBuffer(
             alphaThreshold,
           );
 
-        const isInternalEdge =
-          !isAlphaSilhouette &&
-          computeSobelMagnitude(styled, width, height, x, y) >= threshold;
-
-        if (isAlphaSilhouette || isInternalEdge) {
-          edgeMask[index] = 1;
+        if (isAlphaSilhouette) {
+          silhouetteMask[index] = 1;
+        } else if (
+          computeSobelMagnitude(edgeSource, width, height, x, y) >= threshold
+        ) {
+          internalMask[index] = 1;
         }
+      }
+    }
+
+    const cleanedInternal = filterSpeckles(
+      internalMask,
+      width,
+      height,
+      MIN_INTERNAL_EDGE_PIXELS,
+    );
+    const edgeMask = new Uint8Array(pixelCount);
+    for (let index = 0; index < pixelCount; index++) {
+      if (silhouetteMask[index] === 1 || cleanedInternal[index] === 1) {
+        edgeMask[index] = 1;
       }
     }
 
