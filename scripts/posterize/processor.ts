@@ -213,7 +213,15 @@ export async function posterizeBuffer(
   inputBuffer: Buffer,
   preset: PosterizePreset,
 ): Promise<PosterizedRawImage> {
+  const metadata = await sharp(inputBuffer).metadata();
+  if ((metadata.pages ?? 1) > 1) {
+    throw new Error(
+      `Animated or multi-page images (${metadata.pages} frames/pages) are not supported; provide a single-frame image.`,
+    );
+  }
+
   const original = await sharp(inputBuffer)
+    .autoOrient()
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -226,7 +234,7 @@ export async function posterizeBuffer(
     originalAlpha[i] = original.data[i * 4 + 3];
   }
 
-  let basePipeline = sharp(inputBuffer).ensureAlpha();
+  let basePipeline = sharp(inputBuffer).autoOrient().ensureAlpha();
 
   if (!preset.preserveAlpha) {
     basePipeline = basePipeline
@@ -284,11 +292,11 @@ export async function posterizeBuffer(
     const { threshold, strength, thickness, alphaEdge, alphaThreshold } =
       preset.outline;
     const keep = 1 - strength;
-    const edgeSource = await basePipeline
-      .clone()
-      .median(EDGE_MEDIAN_SIZE)
-      .raw()
-      .toBuffer();
+    const edgePipeline = basePipeline.clone();
+    if (preset.smooth < EDGE_MEDIAN_SIZE) {
+      edgePipeline.median(EDGE_MEDIAN_SIZE);
+    }
+    const edgeSource = await edgePipeline.raw().toBuffer();
     const silhouetteMask = new Uint8Array(pixelCount);
     const internalMask = new Uint8Array(pixelCount);
 

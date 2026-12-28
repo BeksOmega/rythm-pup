@@ -344,7 +344,7 @@ async function loadPresetFile(filePath: string): Promise<LoadedPreset> {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') {
-      throw new Error(`Preset file not found: ${filePath}`);
+      throw new Error(`Preset file not found: ${filePath}`, { cause: error });
     }
     throw error;
   }
@@ -415,7 +415,7 @@ export async function loadPreset(
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message.startsWith('Preset file not found:')
+      (error.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
     ) {
       const available = await listPresets(presetsDir).catch(() => []);
       const names = available.map((item) => item.id).join(', ');

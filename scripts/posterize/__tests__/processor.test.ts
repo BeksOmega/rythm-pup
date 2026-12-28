@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -340,13 +340,8 @@ describe('posterize image processor', () => {
 
     // Prepare nested directory with 2 images and 1 non-image file.
     await posterizeFile(singleInPng, path.join(inputDir, 'a.png'), preset);
-    await writeFile(path.join(nestedDir, 'b.png'), gradientPng).catch(
-      async () => {
-        const { mkdir } = await import('node:fs/promises');
-        await mkdir(nestedDir, { recursive: true });
-        await writeFile(path.join(nestedDir, 'b.png'), gradientPng);
-      },
-    );
+    await mkdir(nestedDir, { recursive: true });
+    await writeFile(path.join(nestedDir, 'b.png'), gradientPng);
     await writeFile(path.join(inputDir, 'notes.txt'), 'ignore me');
 
     const batchResults = await posterizeDirectory(inputDir, outputDir, preset);
@@ -354,5 +349,126 @@ describe('posterize image processor', () => {
     expect(
       batchResults.map((r) => path.relative(outputDir, r.outputPath)),
     ).toEqual(['a.png', path.join('nested', 'b.png')]);
+  });
+
+  it('applies EXIF orientation so rotated JPEGs are processed upright', async () => {
+    const width = 8;
+    const height = 4;
+    const raw = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // Left half red, right half blue before 90-degree CW EXIF rotation.
+        const isLeft = x < 4;
+        raw[i] = isLeft ? 255 : 0;
+        raw[i + 1] = 0;
+        raw[i + 2] = isLeft ? 0 : 255;
+        raw[i + 3] = 255;
+      }
+    }
+
+    const rotatedJpeg = await sharp(raw, {
+      raw: { width, height, channels: 4 },
+    })
+      .jpeg({ quality: 100 })
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+
+    const result = await posterizeBuffer(
+      rotatedJpeg,
+      makeBasePreset({ levels: 4 }),
+    );
+    expect(result.width).toBe(4);
+    expect(result.height).toBe(8);
+    // After 90-degree CW rotation, the left red half becomes the top half and right blue half becomes the bottom half.
+    const topIdx = (1 * result.width + 2) * 4;
+    const bottomIdx = (6 * result.width + 2) * 4;
+    expect(result.data[topIdx]).toBeGreaterThan(200);
+    expect(result.data[topIdx + 2]).toBeLessThan(50);
+    expect(result.data[bottomIdx + 2]).toBeGreaterThan(200);
+    expect(result.data[bottomIdx]).toBeLessThan(50);
+  });
+
+  it('preserves preset.smooth > 3 for edge detection instead of overriding it with a 3x3 median', async () => {
+    const width = 24;
+    const height = 24;
+    const raw = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // A 2px-wide vertical dark stripe survives a 3x3 median but is smoothed out by a 7x7 median.
+        const isStripe = x === 11 || x === 12;
+        raw[i] = isStripe ? 10 : 230;
+        raw[i + 1] = isStripe ? 10 : 230;
+        raw[i + 2] = isStripe ? 10 : 230;
+        raw[i + 3] = 255;
+      }
+    }
+
+    const input = await sharp(raw, { raw: { width, height, channels: 4 } })
+      .png()
+      .toBuffer();
+
+    const result = await posterizeBuffer(
+      input,
+      makeBasePreset({
+        levels: 4,
+        smooth: 7,
+        outline: {
+          enabled: true,
+          threshold: 40,
+          strength: 1.0,
+          thickness: 1,
+          color: '#050505',
+          alphaEdge: false,
+          alphaThreshold: 128,
+        },
+      }),
+    );
+
+    // Because smooth=7 removes the 2px stripe before edge detection, no outline pixels should appear.
+    let outlinePixels = 0;
+    for (let i = 0; i < result.data.length; i += 4) {
+      if (
+        result.data[i] === 5 &&
+        result.data[i + 1] === 5 &&
+        result.data[i + 2] === 5
+      ) {
+        outlinePixels++;
+      }
+    }
+    expect(outlinePixels).toBe(0);
+  });
+
+  it('rejects animated multi-frame GIF and WebP inputs with a clear error', async () => {
+    const frame1 = await sharp(Buffer.alloc(4 * 4 * 4, 60), {
+      raw: { width: 4, height: 4, channels: 4 },
+    })
+      .png()
+      .toBuffer();
+    const frame2 = await sharp(Buffer.alloc(4 * 4 * 4, 220), {
+      raw: { width: 4, height: 4, channels: 4 },
+    })
+      .png()
+      .toBuffer();
+
+    const animatedGif = await sharp([frame1, frame2], {
+      join: { animated: true },
+    })
+      .gif()
+      .toBuffer();
+    const animatedWebp = await sharp([frame1, frame2], {
+      join: { animated: true },
+    })
+      .webp()
+      .toBuffer();
+
+    const preset = makeBasePreset();
+    await expect(posterizeBuffer(animatedGif, preset)).rejects.toThrow(
+      /Animated or multi-page images \(2 frames\/pages\) are not supported/,
+    );
+    await expect(posterizeBuffer(animatedWebp, preset)).rejects.toThrow(
+      /Animated or multi-page images \(2 frames\/pages\) are not supported/,
+    );
   });
 });

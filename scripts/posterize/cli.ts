@@ -108,6 +108,11 @@ export async function runCli(
   }
 
   const inputArg = values.input ?? positionals[0];
+  const extraArgs = positionals.slice(values.input === undefined ? 1 : 0);
+  if (extraArgs.length > 0) {
+    io.stderr(`Error: Unexpected argument(s): ${extraArgs.join(' ')}`);
+    return 1;
+  }
   const outputArg = values.output;
   const presetArg = values.preset;
 

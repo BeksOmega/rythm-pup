@@ -143,6 +143,28 @@ describe('posterize CLI', () => {
       ),
     ).toBe(1);
     expect(missingPath.stderr.join('\n')).toContain('does not exist');
+
+    const extraWithFlag = createMemoryIO();
+    expect(
+      await runCli(
+        ['-i', 'a.png', 'b.png', '-o', 'out', '-p', 'sprite'],
+        extraWithFlag.io,
+      ),
+    ).toBe(1);
+    expect(extraWithFlag.stderr.join('\n')).toContain(
+      'Unexpected argument(s): b.png',
+    );
+
+    const extraPositional = createMemoryIO();
+    expect(
+      await runCli(
+        ['a.png', 'b.png', 'c.png', '-o', 'out', '-p', 'sprite'],
+        extraPositional.io,
+      ),
+    ).toBe(1);
+    expect(extraPositional.stderr.join('\n')).toContain(
+      'Unexpected argument(s): b.png c.png',
+    );
   });
 
   it('runs directly via Node 22 native TypeScript execution', async () => {
