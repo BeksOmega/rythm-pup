@@ -26,6 +26,7 @@ function makeBasePreset(
       enabled: false,
       threshold: 40,
       strength: 0.9,
+      thickness: 1,
       color: '#000000',
       alphaEdge: false,
       alphaThreshold: 128,
@@ -123,6 +124,7 @@ describe('posterize image processor', () => {
         enabled: true,
         threshold: 30,
         strength: 1.0,
+        thickness: 1,
         color: '#000000',
         alphaEdge: true,
         alphaThreshold: 128,
@@ -166,6 +168,7 @@ describe('posterize image processor', () => {
           enabled: true,
           threshold: 30,
           strength: 1.0,
+          thickness: 1,
           color: '#101010',
           alphaEdge: true,
           alphaThreshold: 128,
@@ -188,6 +191,67 @@ describe('posterize image processor', () => {
     expect(pixelAt(7, 8)).toEqual([16, 16, 16]);
     // Interior flat region (x=6, y=8) stays bright yellow rather than outlined.
     expect(pixelAt(6, 8)[0]).toBeGreaterThan(150);
+  });
+
+  it('dilates both internal and alpha-silhouette outlines when outline.thickness > 1 without bleeding into transparency', async () => {
+    const input = await createTransparentSpritePng();
+    const baseOutline = {
+      enabled: true,
+      threshold: 30,
+      strength: 1.0,
+      color: '#101010',
+      alphaEdge: true,
+      alphaThreshold: 128,
+    };
+
+    const thin = await posterizeBuffer(
+      input,
+      makeBasePreset({
+        levels: 4,
+        outline: { ...baseOutline, thickness: 1 },
+      }),
+    );
+    const thick = await posterizeBuffer(
+      input,
+      makeBasePreset({
+        levels: 4,
+        outline: { ...baseOutline, thickness: 3 },
+      }),
+    );
+
+    const isOutlineColor = (
+      data: Buffer,
+      width: number,
+      x: number,
+      y: number,
+    ) => {
+      const idx = (y * width + x) * 4;
+      return data[idx] === 16 && data[idx + 1] === 16 && data[idx + 2] === 16;
+    };
+
+    // At thickness 1, x=5,y=8 (1px inside left alpha silhouette) is not outlined; at thickness 3 it is.
+    expect(isOutlineColor(thin.data, thin.width, 5, 8)).toBe(false);
+    expect(isOutlineColor(thick.data, thick.width, 5, 8)).toBe(true);
+
+    // At thickness 3, adjacent transparent pixels remain untouched (zero RGB + zero alpha).
+    const transparentIdx = (8 * thick.width + 3) * 4;
+    expect([
+      thick.data[transparentIdx],
+      thick.data[transparentIdx + 1],
+      thick.data[transparentIdx + 2],
+      thick.data[transparentIdx + 3],
+    ]).toEqual([0, 0, 0, 0]);
+
+    // Count total outlined pixels: thickness 3 should strictly exceed thickness 1.
+    let thinCount = 0;
+    let thickCount = 0;
+    for (let y = 0; y < thin.height; y++) {
+      for (let x = 0; x < thin.width; x++) {
+        if (isOutlineColor(thin.data, thin.width, x, y)) thinCount++;
+        if (isOutlineColor(thick.data, thick.width, x, y)) thickCount++;
+      }
+    }
+    expect(thickCount).toBeGreaterThan(thinCount);
   });
 
   it('writes PNG and WebP files and batch-processes nested directories safely', async () => {

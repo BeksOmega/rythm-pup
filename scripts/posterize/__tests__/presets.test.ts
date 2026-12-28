@@ -29,6 +29,7 @@ function createValidPreset(
       enabled: true,
       threshold: 40,
       strength: 0.8,
+      thickness: 1,
       color: '#1A1412',
       alphaEdge: true,
       alphaThreshold: 128,
@@ -95,6 +96,7 @@ describe('posterize presets', () => {
       enabled: true,
       threshold: 40,
       strength: 1.5,
+      thickness: 6,
       color: 'black',
       alphaEdge: true,
       alphaThreshold: 128,
@@ -113,6 +115,7 @@ describe('posterize presets', () => {
           expect.stringContaining('"smooth"'),
           expect.stringContaining('Unknown field "extraField"'),
           expect.stringContaining('"outline.strength"'),
+          expect.stringContaining('"outline.thickness"'),
           expect.stringContaining('"outline.color"'),
         ]),
       );

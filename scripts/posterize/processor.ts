@@ -102,6 +102,47 @@ function hasTransparentNeighbor(
   return false;
 }
 
+function dilateMask(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  thickness: number,
+): Uint8Array {
+  if (thickness <= 1) {
+    return mask;
+  }
+
+  const radius = thickness - 1;
+  const radiusSq = radius * radius;
+  const offsets: Array<readonly [number, number]> = [];
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy <= radiusSq) {
+        offsets.push([dx, dy]);
+      }
+    }
+  }
+
+  const dilated = new Uint8Array(mask.length);
+  for (let y = 0; y < height; y++) {
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x++) {
+      if (mask[rowOffset + x] === 0) {
+        continue;
+      }
+      for (const [dx, dy] of offsets) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+          dilated[ny * width + nx] = 1;
+        }
+      }
+    }
+  }
+
+  return dilated;
+}
+
 export async function posterizeBuffer(
   inputBuffer: Buffer,
   preset: PosterizePreset,
@@ -171,8 +212,10 @@ export async function posterizeBuffer(
 
   if (preset.outline.enabled && preset.outline.strength > 0) {
     const [outlineR, outlineG, outlineB] = parseHexColor(preset.outline.color);
-    const { threshold, strength, alphaEdge, alphaThreshold } = preset.outline;
+    const { threshold, strength, thickness, alphaEdge, alphaThreshold } =
+      preset.outline;
     const keep = 1 - strength;
+    const edgeMask = new Uint8Array(pixelCount);
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -199,16 +242,29 @@ export async function posterizeBuffer(
           computeSobelMagnitude(styled, width, height, x, y) >= threshold;
 
         if (isAlphaSilhouette || isInternalEdge) {
-          const base = index * 4;
-          output[base] = Math.round(output[base] * keep + outlineR * strength);
-          output[base + 1] = Math.round(
-            output[base + 1] * keep + outlineG * strength,
-          );
-          output[base + 2] = Math.round(
-            output[base + 2] * keep + outlineB * strength,
-          );
+          edgeMask[index] = 1;
         }
       }
+    }
+
+    const finalMask = dilateMask(edgeMask, width, height, thickness);
+
+    for (let index = 0; index < pixelCount; index++) {
+      if (finalMask[index] === 0) {
+        continue;
+      }
+      const alpha = preset.preserveAlpha ? originalAlpha[index] : 255;
+      if (alpha < alphaThreshold) {
+        continue;
+      }
+      const base = index * 4;
+      output[base] = Math.round(output[base] * keep + outlineR * strength);
+      output[base + 1] = Math.round(
+        output[base + 1] * keep + outlineG * strength,
+      );
+      output[base + 2] = Math.round(
+        output[base + 2] * keep + outlineB * strength,
+      );
     }
   }
 

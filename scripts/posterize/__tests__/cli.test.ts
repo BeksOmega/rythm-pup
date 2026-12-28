@@ -100,6 +100,7 @@ describe('posterize CLI', () => {
           enabled: false,
           threshold: 50,
           strength: 0,
+          thickness: 1,
           color: '#000000',
           alphaEdge: false,
           alphaThreshold: 128,

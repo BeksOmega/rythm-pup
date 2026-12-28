@@ -11,6 +11,7 @@ interface OutlineConfig {
   enabled: boolean;
   threshold: number;
   strength: number;
+  thickness: number;
   color: string;
   alphaEdge: boolean;
   alphaThreshold: number;
@@ -74,6 +75,7 @@ const OUTLINE_KEYS = new Set([
   'enabled',
   'threshold',
   'strength',
+  'thickness',
   'color',
   'alphaEdge',
   'alphaThreshold',
@@ -240,13 +242,14 @@ export function validatePreset(
     enabled: false,
     threshold: 40,
     strength: 0,
+    thickness: 1,
     color: '#000000',
     alphaEdge: false,
     alphaThreshold: 128,
   };
   if (!isPlainObject(raw.outline)) {
     issues.push(
-      '"outline" must be an object with "enabled", "threshold", "strength", "color", "alphaEdge", and "alphaThreshold"',
+      '"outline" must be an object with "enabled", "threshold", "strength", "thickness", "color", "alphaEdge", and "alphaThreshold"',
     );
   } else {
     checkUnknownKeys(raw.outline, OUTLINE_KEYS, 'outline.', issues);
@@ -271,6 +274,15 @@ export function validatePreset(
       0,
       1,
       issues,
+    );
+    const thickness = readNumberInRange(
+      raw.outline,
+      'thickness',
+      'outline.thickness',
+      1,
+      5,
+      issues,
+      true,
     );
     const colorValue = raw.outline.color;
     let color = '#000000';
@@ -300,6 +312,7 @@ export function validatePreset(
       enabled,
       threshold,
       strength,
+      thickness,
       color,
       alphaEdge,
       alphaThreshold,
