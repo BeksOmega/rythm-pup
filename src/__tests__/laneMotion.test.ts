@@ -48,7 +48,7 @@ describe('Vertical lane chunked stepping & squash-and-stretch', () => {
     expect(hitImpact.glowAlpha).toBeGreaterThan(preHitHop.glowAlpha);
   });
 
-  it('steps notes cleanly from slot 3 -> 2 -> 1 -> 0 -> exit without discontinuities across beats', () => {
+  it('steps trigger notes cleanly from slot 3 -> 2 -> 1 -> 0 and fades out in place without discontinuities', () => {
     // 120 BPM = 0.5s per beat
     const engine = new RhythmGameEngine({
       initialBpm: 120,
@@ -61,20 +61,18 @@ describe('Vertical lane chunked stepping & squash-and-stretch', () => {
 
     engine.start(0);
 
-    // Beat 0 (even, hold): active at slot 1, upcoming at slot 3
+    // Beat 0 (even, hold): active trigger at slot 1, upcoming trigger at slot 3
     const beat0Hold = buildLaneNotes(engine.getVisualState(0.1));
     expect(beat0Hold.find((n) => n.kind === 'active')).toMatchObject({
       cycleIndex: 0,
       slotPos: 1,
       trigger: 'tree',
-      behavior: 'sniff',
       inHitZone: false,
     });
     expect(beat0Hold.find((n) => n.kind === 'upcoming')).toMatchObject({
       cycleIndex: 1,
       slotPos: 3,
       trigger: 'other_dog',
-      behavior: null,
     });
 
     // Beat 0 -> Beat 1 boundary: active lands seamlessly at slot 0, upcoming lands at slot 2
@@ -95,18 +93,28 @@ describe('Vertical lane chunked stepping & squash-and-stretch', () => {
       trigger: 'other_dog',
     });
 
-    // Beat 2 (even, start): previous cycle 0 exits below hit zone, cycle 1 is now active at slot 1
+    // Beat 1 end -> Beat 2 start: active stays at slot 0 while fading out (never crossing over the anchored pup)
+    const beat1End = buildLaneNotes(engine.getVisualState(0.999));
+    expect(beat1End.find((n) => n.kind === 'active')).toMatchObject({
+      cycleIndex: 0,
+      slotPos: 0,
+    });
+    expect(beat1End.find((n) => n.kind === 'upcoming')?.slotPos).toBeCloseTo(
+      1,
+      2,
+    );
+
     const beat2Start = buildLaneNotes(engine.getVisualState(1.0));
     expect(beat2Start.find((n) => n.kind === 'exiting')).toMatchObject({
       cycleIndex: 0,
+      slotPos: 0,
       trigger: 'tree',
-      behavior: 'sniff',
+      inHitZone: false,
     });
     expect(beat2Start.find((n) => n.kind === 'active')).toMatchObject({
       cycleIndex: 1,
       slotPos: 1,
       trigger: 'other_dog',
-      behavior: 'bark',
     });
   });
 });

@@ -4,6 +4,7 @@ import { MetronomeAudio } from './audio/metronome';
 import { DEFAULT_BPM } from './rhythm/beatClock';
 import {
   BEHAVIOR_LABELS,
+  type BehaviorType,
   formatNextUnlockLabel,
   formatPracticeTarget,
   getBehaviorColor,
@@ -121,13 +122,10 @@ interface TriggerMeterCell {
   detailLabel: Text;
 }
 
-interface NoteCardView {
+interface TriggerNoteView {
   container: Container;
   bgGraphics: Graphics;
   triggerSprite: Sprite;
-  arrowLabel: Text;
-  behaviorSprite: Sprite;
-  unknownLabel: Text;
   renderKey: string;
 }
 
@@ -137,11 +135,13 @@ interface LaneMetrics {
   laneTopY: number;
   laneBottomY: number;
   hitZoneY: number;
+  pupY: number;
   slotSpacing: number;
-  cardWidth: number;
-  cardHeight: number;
+  receptorSize: number;
   tileSize: number;
   iconSize: number;
+  pupTileSize: number;
+  pupIconSize: number;
 }
 
 function formatPercent(probability: number): string {
@@ -345,21 +345,49 @@ async function bootstrap(): Promise<void> {
     fill: 0x38bdf8,
     letterSpacing: 0,
   });
-  const idlePromptLabel = createLabel('PRESS START · TAP OR SPACE ON BEAT', {
-    fontSize: 11,
-    fontWeight: '800',
-    fill: 0x94a3b8,
-    letterSpacing: 1.1,
-  });
   receptorContainer.addChild(
     receptorGlowGraphics,
     receptorFrameGraphics,
     receptorLeftChevron,
     receptorRightChevron,
-    idlePromptLabel,
   );
 
-  // Beat cadence indicator directly under the Hit Zone
+  const idlePromptLabel = createLabel('PRESS START · TAP OR SPACE ON BEAT', {
+    fontSize: 11,
+    fontWeight: '800',
+    fill: 0x94a3b8,
+    letterSpacing: 1.0,
+  });
+
+  // Anchored Pup at the bottom of the lane (stays fixed beneath the Hit Zone)
+  const pupConnectorLabel = createLabel('↓', {
+    fontSize: 15,
+    fontWeight: '800',
+    fill: 0x64748b,
+    letterSpacing: 0,
+  });
+  const pupSideLabel = createLabel('PUP', {
+    fontSize: 10,
+    fontWeight: '800',
+    fill: 0x94a3b8,
+    letterSpacing: 1.1,
+    anchorX: 0,
+  });
+  const pupContainer = new Container();
+  const pupBgGraphics = new Graphics();
+  const pupBehaviorSprite = new Sprite(iconTextures.behaviors.sniff);
+  pupBehaviorSprite.anchor.set(0.5);
+  pupBehaviorSprite.visible = false;
+  const pupIdleLabel = createLabel('?', {
+    fontSize: 22,
+    fontWeight: '800',
+    fill: 0x64748b,
+    letterSpacing: 0,
+  });
+  pupContainer.addChild(pupBgGraphics, pupBehaviorSprite, pupIdleLabel);
+  let pupRenderKey = '';
+
+  // Beat cadence indicator directly under the Anchored Pup
   const beatIndicatorContainer = new Container();
   const prepDot = new Graphics();
   const hitDot = new Graphics();
@@ -395,52 +423,29 @@ async function bootstrap(): Promise<void> {
   judgmentCalloutLabel.anchor.set(0.5);
   judgmentCalloutLabel.visible = false;
 
-  // Reusable streaming note cards (exiting, active, upcoming)
-  const createNoteCard = (): NoteCardView => {
+  // Reusable streaming trigger tiles (exiting, active, upcoming)
+  const createTriggerNote = (): TriggerNoteView => {
     const container = new Container();
     const bgGraphics = new Graphics();
     const triggerSprite = new Sprite(iconTextures.triggers.tree);
     triggerSprite.anchor.set(0.5);
-    const arrowLabel = createLabel('→', {
-      fontSize: 20,
-      fontWeight: '800',
-      fill: 0x94a3b8,
-      letterSpacing: 0,
-    });
-    const behaviorSprite = new Sprite(iconTextures.behaviors.sniff);
-    behaviorSprite.anchor.set(0.5);
-    const unknownLabel = createLabel('?', {
-      fontSize: 22,
-      fontWeight: '800',
-      fill: 0x64748b,
-      letterSpacing: 0,
-    });
-    container.addChild(
-      bgGraphics,
-      triggerSprite,
-      arrowLabel,
-      behaviorSprite,
-      unknownLabel,
-    );
+    container.addChild(bgGraphics, triggerSprite);
     container.visible = false;
     return {
       container,
       bgGraphics,
       triggerSprite,
-      arrowLabel,
-      behaviorSprite,
-      unknownLabel,
       renderKey: '',
     };
   };
 
-  const noteCards: Record<LaneNoteSnapshot['kind'], NoteCardView> = {
-    exiting: createNoteCard(),
-    active: createNoteCard(),
-    upcoming: createNoteCard(),
+  const noteCards: Record<LaneNoteSnapshot['kind'], TriggerNoteView> = {
+    exiting: createTriggerNote(),
+    active: createTriggerNote(),
+    upcoming: createTriggerNote(),
   };
 
-  // Compact 2x2 Pup Brain progression strip below the Hit Zone
+  // Compact 2x2 Pup Brain progression strip below the lane
   const brainMeterContainer = new Container();
   const brainTitleLabel = createLabel('PUP BRAIN', {
     fontSize: 10,
@@ -481,9 +486,13 @@ async function bootstrap(): Promise<void> {
     laneTrackGraphics,
     slotLabelsContainer,
     receptorContainer,
+    pupConnectorLabel,
+    pupSideLabel,
+    pupContainer,
     noteCards.exiting.container,
     noteCards.upcoming.container,
     noteCards.active.container,
+    idlePromptLabel,
     pulseRingGraphics,
     judgmentCalloutLabel,
     beatIndicatorContainer,
@@ -496,12 +505,14 @@ async function bootstrap(): Promise<void> {
     laneWidth: 300,
     laneTopY: 80,
     laneBottomY: 560,
-    hitZoneY: 480,
+    hitZoneY: 410,
+    pupY: 500,
     slotSpacing: 92,
-    cardWidth: 270,
-    cardHeight: 68,
-    tileSize: 54,
-    iconSize: 38,
+    receptorSize: 72,
+    tileSize: 58,
+    iconSize: 42,
+    pupTileSize: 62,
+    pupIconSize: 44,
   };
   let brainCellWidth = 148;
   let brainBarStartX = 52;
@@ -512,34 +523,91 @@ async function bootstrap(): Promise<void> {
     metrics.hitZoneY - slotPos * metrics.slotSpacing;
 
   const drawReceptorFrame = (): void => {
-    const frameW = metrics.cardWidth + 14;
-    const frameH = metrics.cardHeight + 12;
+    const size = metrics.receptorSize;
     const radius = 16;
 
     receptorFrameGraphics
       .clear()
-      .roundRect(-frameW / 2, -frameH / 2, frameW, frameH, radius)
-      .fill({ color: 0x0f172a, alpha: 0.82 })
-      .stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.85 });
+      .roundRect(-size / 2, -size / 2, size, size, radius)
+      .fill({ color: 0x0f172a, alpha: 0.84 })
+      .stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.88 });
 
     receptorGlowGraphics
       .clear()
-      .roundRect(
-        -frameW / 2 - 4,
-        -frameH / 2 - 4,
-        frameW + 8,
-        frameH + 8,
-        radius + 3,
-      )
+      .roundRect(-size / 2 - 4, -size / 2 - 4, size + 8, size + 8, radius + 3)
       .fill({ color: 0x38bdf8, alpha: 0.16 })
       .stroke({ width: 3, color: 0x7dd3fc, alpha: 0.9 });
 
-    receptorLeftChevron.position.set(-frameW / 2 - 12, 0);
-    receptorRightChevron.position.set(frameW / 2 + 12, 0);
+    receptorLeftChevron.position.set(-size / 2 - 14, 0);
+    receptorRightChevron.position.set(size / 2 + 14, 0);
   };
 
-  const renderNoteCard = (
-    card: NoteCardView,
+  const renderAnchoredPup = (
+    behavior: BehaviorType | null,
+    isLandingBeat: boolean,
+    outcomeTint: NoteOutcomeTint,
+  ): void => {
+    const key = [
+      behavior ?? 'idle',
+      isLandingBeat ? '1' : '0',
+      outcomeTint,
+      metrics.pupTileSize,
+    ].join('|');
+
+    if (pupRenderKey === key) {
+      return;
+    }
+    pupRenderKey = key;
+
+    const tileSize = metrics.pupTileSize;
+    const iconSize = metrics.pupIconSize;
+    const tileRadius = 13;
+
+    // Keep the pup tile fill neutral so players always judge by the picture, not green/red color
+    let borderColor =
+      behavior === null
+        ? 0x475569
+        : isLandingBeat
+          ? 0xe2e8f0
+          : BOX_COLORS.neutral.stroke;
+    let borderWidth = isLandingBeat ? 2.8 : 2.2;
+    if (outcomeTint !== 'none') {
+      borderColor = NOTE_OUTCOME_COLORS[outcomeTint];
+      borderWidth = 3;
+    }
+
+    pupBgGraphics
+      .clear()
+      .roundRect(
+        -tileSize / 2 - 5,
+        -tileSize / 2 - 5,
+        tileSize + 10,
+        tileSize + 10,
+        tileRadius + 3,
+      )
+      .fill({ color: 0x0f172a, alpha: 0.9 })
+      .stroke({ width: 1.5, color: 0x334155, alpha: 0.95 })
+      .roundRect(-tileSize / 2, -tileSize / 2, tileSize, tileSize, tileRadius)
+      .fill({
+        color: behavior === null ? 0x1e293b : BOX_COLORS.neutral.fill,
+        alpha: behavior === null ? 0.8 : 1,
+      })
+      .stroke({ width: borderWidth, color: borderColor, alpha: 0.95 });
+
+    if (behavior !== null) {
+      pupBehaviorSprite.texture = iconTextures.behaviors[behavior];
+      pupBehaviorSprite.width = iconSize;
+      pupBehaviorSprite.height = iconSize;
+      pupBehaviorSprite.visible = true;
+      pupIdleLabel.visible = false;
+    } else {
+      pupBehaviorSprite.visible = false;
+      pupIdleLabel.visible = true;
+    }
+  };
+
+  const renderTriggerNote = (
+    card: TriggerNoteView,
     note: LaneNoteSnapshot,
     outcomeTint: NoteOutcomeTint,
   ): void => {
@@ -547,11 +615,9 @@ async function bootstrap(): Promise<void> {
     const key = [
       note.kind,
       note.trigger,
-      note.behavior ?? 'none',
       note.inHitZone ? '1' : '0',
       outcomeTint,
-      metrics.cardWidth,
-      metrics.cardHeight,
+      metrics.tileSize,
     ].join('|');
 
     if (card.renderKey === key) {
@@ -559,85 +625,29 @@ async function bootstrap(): Promise<void> {
     }
     card.renderKey = key;
 
-    const cardW = isUpcoming
-      ? Math.round(metrics.cardWidth * 0.88)
-      : metrics.cardWidth;
-    const cardH = isUpcoming
-      ? Math.round(metrics.cardHeight * 0.82)
-      : metrics.cardHeight;
     const tileSize = isUpcoming
-      ? Math.round(metrics.tileSize * 0.8)
+      ? Math.round(metrics.tileSize * 0.84)
       : metrics.tileSize;
     const iconSize = Math.round(tileSize * 0.72);
-    const tileOffsetX = Math.round(cardW * 0.25);
-
+    const tileRadius = isUpcoming ? 11 : 13;
     const triggerPalette = TRIGGER_COLORS[note.trigger];
-    const cardRadius = isUpcoming ? 12 : 14;
-    const tileRadius = isUpcoming ? 9 : 11;
 
-    let borderColor = note.inHitZone ? 0xf8fafc : 0x475569;
-    let borderWidth = note.inHitZone ? 2.8 : 1.6;
+    let borderColor = note.inHitZone ? 0xf8fafc : triggerPalette.stroke;
+    let borderWidth = note.inHitZone ? 3 : 2.2;
     if (outcomeTint !== 'none') {
       borderColor = NOTE_OUTCOME_COLORS[outcomeTint];
-      borderWidth = 3;
+      borderWidth = 3.2;
     }
 
-    const g = card.bgGraphics;
-    g.clear()
-      .roundRect(-cardW / 2, -cardH / 2, cardW, cardH, cardRadius)
-      .fill({ color: 0x1e293b, alpha: isUpcoming ? 0.86 : 0.96 })
-      .stroke({ width: borderWidth, color: borderColor, alpha: 0.94 });
-
-    // Left tile: Trigger icon with trigger palette
-    g.roundRect(
-      -tileOffsetX - tileSize / 2,
-      -tileSize / 2,
-      tileSize,
-      tileSize,
-      tileRadius,
-    )
-      .fill({ color: triggerPalette.fill })
-      .stroke({ width: 2.2, color: triggerPalette.stroke, alpha: 0.94 });
-
-    // Right tile: Pup reaction (neutral so player judges by picture) or '?' preview
-    g.roundRect(
-      tileOffsetX - tileSize / 2,
-      -tileSize / 2,
-      tileSize,
-      tileSize,
-      tileRadius,
-    )
-      .fill({
-        color: isUpcoming ? 0x0f172a : BOX_COLORS.neutral.fill,
-        alpha: isUpcoming ? 0.75 : 1,
-      })
-      .stroke({
-        width: isUpcoming ? 1.5 : 2.2,
-        color: isUpcoming ? 0x475569 : BOX_COLORS.neutral.stroke,
-        alpha: 0.92,
-      });
+    card.bgGraphics
+      .clear()
+      .roundRect(-tileSize / 2, -tileSize / 2, tileSize, tileSize, tileRadius)
+      .fill({ color: triggerPalette.fill, alpha: isUpcoming ? 0.9 : 1 })
+      .stroke({ width: borderWidth, color: borderColor, alpha: 0.96 });
 
     card.triggerSprite.texture = iconTextures.triggers[note.trigger];
     card.triggerSprite.width = iconSize;
     card.triggerSprite.height = iconSize;
-    card.triggerSprite.position.set(-tileOffsetX, 0);
-
-    card.arrowLabel.style.fontSize = isUpcoming ? 16 : 20;
-    card.arrowLabel.style.fill = note.inHitZone ? 0xf8fafc : 0x94a3b8;
-    card.arrowLabel.position.set(0, 0);
-
-    if (note.behavior !== null) {
-      card.behaviorSprite.texture = iconTextures.behaviors[note.behavior];
-      card.behaviorSprite.width = iconSize;
-      card.behaviorSprite.height = iconSize;
-      card.behaviorSprite.position.set(tileOffsetX, 0);
-      card.behaviorSprite.visible = true;
-      card.unknownLabel.visible = false;
-    } else {
-      card.behaviorSprite.visible = false;
-      card.unknownLabel.position.set(tileOffsetX, 0);
-      card.unknownLabel.visible = true;
-    }
   };
 
   const layoutStage = (width: number, height: number): void => {
@@ -649,24 +659,39 @@ async function bootstrap(): Promise<void> {
     );
 
     const centerX = Math.round(width / 2);
-    const laneWidth = Math.round(Math.min(344, Math.max(268, width - 24)));
+    const laneWidth = Math.round(Math.min(320, Math.max(256, width - 32)));
     const laneTopY = Math.round(hudTopBottom + 8);
     const laneBottomY = Math.round(
-      Math.max(laneTopY + 230, hudBottomTop - BRAIN_SECTION_HEIGHT - 10),
+      Math.max(laneTopY + 250, hudBottomTop - BRAIN_SECTION_HEIGHT - 10),
     );
     const laneHeight = laneBottomY - laneTopY;
 
-    const slotSpacing = Math.min(
-      116,
-      Math.max(58, (laneHeight - 36) / (LANE_VISIBLE_SLOTS + 0.72)),
-    );
-    const hitZoneY = Math.round(laneBottomY - slotSpacing * 0.56);
-    const cardHeight = Math.round(
-      Math.min(76, Math.max(46, slotSpacing * 0.72)),
-    );
-    const cardWidth = Math.round(laneWidth - 36);
-    const tileSize = Math.round(Math.min(cardHeight - 10, 58));
+    const tileSize = Math.round(Math.min(62, Math.max(44, laneHeight * 0.115)));
+    const pupTileSize = Math.round(Math.min(68, Math.max(48, tileSize + 4)));
+    const receptorSize = tileSize + 14;
     const iconSize = Math.round(tileSize * 0.72);
+    const pupIconSize = Math.round(pupTileSize * 0.72);
+
+    const beatIndicatorY = laneBottomY - 12;
+    const pupY = Math.round(beatIndicatorY - 18 - pupTileSize / 2);
+    const connectorGap = Math.round(
+      Math.min(28, Math.max(20, laneHeight * 0.048)),
+    );
+    const hitZoneY = Math.round(
+      pupY - pupTileSize / 2 - connectorGap - receptorSize / 2,
+    );
+    const pupConnectorY = Math.round(
+      (hitZoneY + receptorSize / 2 + pupY - pupTileSize / 2) / 2,
+    );
+
+    const availableForSlots = hitZoneY - laneTopY;
+    const slotSpacing = Math.min(
+      112,
+      Math.max(
+        52,
+        (availableForSlots - tileSize * 0.5 - 14) / LANE_VISIBLE_SLOTS,
+      ),
+    );
 
     metrics = {
       centerX,
@@ -674,11 +699,13 @@ async function bootstrap(): Promise<void> {
       laneTopY,
       laneBottomY,
       hitZoneY,
+      pupY,
       slotSpacing,
-      cardWidth,
-      cardHeight,
+      receptorSize,
       tileSize,
       iconSize,
+      pupTileSize,
+      pupIconSize,
     };
 
     // Draw vertical rhythm highway & discrete beat-slot station rails
@@ -690,11 +717,11 @@ async function bootstrap(): Promise<void> {
       .fill({ color: 0x0b1120, alpha: 0.72 })
       .stroke({ width: 1.5, color: 0x1e293b, alpha: 0.95 });
 
-    // Subtle vertical center rail
+    // Subtle vertical center rail leading from spawn into the Hit Zone
     laneTrackGraphics
       .moveTo(centerX, laneTopY + 14)
-      .lineTo(centerX, laneBottomY - 14)
-      .stroke({ width: 2, color: 0x1e293b, alpha: 0.75 });
+      .lineTo(centerX, hitZoneY - receptorSize / 2 - 4)
+      .stroke({ width: 2, color: 0x1e293b, alpha: 0.8 });
 
     // Horizontal beat-slot guide stations (Slots 3, 2, 1)
     for (let slot = LANE_VISIBLE_SLOTS; slot >= 1; slot -= 1) {
@@ -716,19 +743,21 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Receptor & beat indicator
+    // Receptor, Anchored Pup, idle prompt & beat cadence indicator
     receptorContainer.position.set(centerX, hitZoneY);
     drawReceptorFrame();
+    pupConnectorLabel.position.set(centerX, pupConnectorY);
+    pupSideLabel.position.set(leftX + 16, pupY);
+    pupContainer.position.set(centerX, pupY);
+    idlePromptLabel.position.set(centerX, slotToY(1.5));
     pulseRingGraphics.position.set(centerX, hitZoneY);
-    beatIndicatorContainer.position.set(
-      centerX,
-      Math.min(laneBottomY - 10, hitZoneY + cardHeight / 2 + 18),
-    );
+    beatIndicatorContainer.position.set(centerX, beatIndicatorY);
 
-    // Invalidate card render cache so cards resize cleanly
+    // Invalidate render caches so sprites resize cleanly
     noteCards.exiting.renderKey = '';
     noteCards.active.renderKey = '';
     noteCards.upcoming.renderKey = '';
+    pupRenderKey = '';
 
     // Compact 2x2 Pup Brain strip directly under the lane
     const brainStripWidth = Math.round(
@@ -1414,7 +1443,17 @@ async function bootstrap(): Promise<void> {
       receptorTapFlash = Math.max(0, receptorTapFlash - deltaSec * 6.5);
     }
 
-    // Beat-synced squash-and-stretch on the Hit Zone receptor
+    // Beat-synced squash-and-stretch on the Hit Zone receptor and Anchored Pup
+    const activeOutcomeTint: NoteOutcomeTint =
+      isRunningVisual && state.cycleIndex === lastJudgedCycleIndex
+        ? lastJudgedTint
+        : 'none';
+    renderAnchoredPup(
+      isRunningVisual ? state.behavior : null,
+      isRunningVisual && state.isLandingBeat,
+      activeOutcomeTint,
+    );
+
     if (isRunningVisual) {
       const receptorPulse = computeReceptorPulse(
         state.beatPhase,
@@ -1433,19 +1472,33 @@ async function bootstrap(): Promise<void> {
       const chevronColor = state.isLandingBeat ? 0xf8fafc : 0x38bdf8;
       receptorLeftChevron.style.fill = chevronColor;
       receptorRightChevron.style.fill = chevronColor;
+
+      const pupSquash = computeBeatSquashStretch(
+        state.beatPhase,
+        state.isLandingBeat,
+      );
+      pupContainer.scale.set(
+        pupSquash.scaleX + tapScaleBoost,
+        pupSquash.scaleY - tapScaleBoost * 0.6,
+      );
+      pupConnectorLabel.style.fill = state.isLandingBeat ? 0x7dd3fc : 0x475569;
+      pupSideLabel.style.fill = state.isLandingBeat ? 0xe2e8f0 : 0x94a3b8;
     } else {
       receptorContainer.scale.set(1, 1);
       receptorGlowGraphics.alpha = 0.18;
       receptorLeftChevron.style.fill = 0x475569;
       receptorRightChevron.style.fill = 0x475569;
+      pupContainer.scale.set(1, 1);
+      pupConnectorLabel.style.fill = 0x334155;
+      pupSideLabel.style.fill = 0x475569;
     }
 
-    // Render streaming vertical cards with chunked stepping & beat squash-and-stretch
+    // Render streaming vertical trigger tiles with chunked stepping & beat squash-and-stretch
     for (const note of laneNotes) {
       const card = noteCards[note.kind];
       const outcomeTint: NoteOutcomeTint =
         note.cycleIndex === lastJudgedCycleIndex ? lastJudgedTint : 'none';
-      renderNoteCard(card, note, outcomeTint);
+      renderTriggerNote(card, note, outcomeTint);
 
       card.container.visible = true;
       card.container.position.set(metrics.centerX, slotToY(note.slotPos));
@@ -1453,10 +1506,15 @@ async function bootstrap(): Promise<void> {
 
       const accented = note.kind === 'active' && state.isLandingBeat;
       const squash = computeBeatSquashStretch(state.beatPhase, accented);
-      card.container.scale.set(squash.scaleX, squash.scaleY);
+      const exitScale =
+        note.kind === 'exiting' ? 0.86 + 0.14 * (note.alpha / 0.45) : 1;
+      card.container.scale.set(
+        squash.scaleX * exitScale,
+        squash.scaleY * exitScale,
+      );
     }
 
-    // Two-beat cadence indicator (READY / HIT!) under the Hit Zone
+    // Two-beat cadence indicator (READY / HIT!) under the Anchored Pup
     const prepRadius = state.isJumpBeat ? 5.5 + state.beatPulse * 2.5 : 4.2;
     const hitRadius = state.isLandingBeat ? 6 + state.beatPulse * 3 : 4.2;
     prepDot
@@ -1484,16 +1542,21 @@ async function bootstrap(): Promise<void> {
       if (t >= 1) {
         hitPulse.active = false;
       } else {
-        const ringW = metrics.cardWidth + 14 + t * 44;
-        const ringH = metrics.cardHeight + 12 + t * 28;
+        const ringSize = metrics.receptorSize + t * 38;
         const alpha = (1 - t) * 0.85;
         pulseRingGraphics
-          .roundRect(-ringW / 2, -ringH / 2, ringW, ringH, 16 + t * 8)
+          .roundRect(
+            -ringSize / 2,
+            -ringSize / 2,
+            ringSize,
+            ringSize,
+            16 + t * 8,
+          )
           .stroke({ width: 3, color: hitPulse.color, alpha });
       }
     }
 
-    // Floating judgment callout below Hit Zone rim (never obscures incoming notes)
+    // Floating judgment callout above Hit Zone rim (never obscures incoming triggers or anchored pup)
     if (judgmentCallout.active) {
       judgmentCallout.elapsed += deltaSec;
       const t = judgmentCallout.elapsed / judgmentCallout.duration;
@@ -1503,7 +1566,7 @@ async function bootstrap(): Promise<void> {
       } else {
         judgmentCalloutLabel.position.set(
           metrics.centerX,
-          metrics.hitZoneY - metrics.cardHeight / 2 - 14 - t * 10,
+          metrics.hitZoneY - metrics.receptorSize / 2 - 14 - t * 10,
         );
         judgmentCalloutLabel.alpha = 1 - t * t;
         const popScale = t < 0.2 ? 0.9 + (t / 0.2) * 0.18 : 1.08 - t * 0.1;

@@ -1,4 +1,4 @@
-import type { BehaviorType, TriggerType } from './behaviors';
+import type { TriggerType } from './behaviors';
 import type { VisualState } from './gameEngine';
 
 /** Number of discrete beat slots visible above the hit zone receptor (slots 3, 2, 1; slot 0 is Hit Zone). */
@@ -7,8 +7,8 @@ export const LANE_VISIBLE_SLOTS = 3;
 /** Fraction of each beat during which notes stay locked in their discrete slot before hopping down. */
 const STEP_HOLD_END = 0.76;
 
-/** Fraction of the even beat over which the previous cycle fades out below the hit zone. */
-const EXIT_FADE_END = 0.42;
+/** Fraction of the even beat over which the previous cycle fades out inside the hit zone. */
+const EXIT_FADE_END = 0.36;
 
 interface SquashStretchScale {
   readonly scaleX: number;
@@ -26,11 +26,10 @@ export interface LaneNoteSnapshot {
   readonly cycleIndex: number;
   /**
    * Continuous slot position in beat units above the hit zone:
-   * 3 = top spawn, 2 = mid-high, 1 = get-ready cue, 0 = Hit Zone, -1 = exited below hit zone.
+   * 3 = top spawn, 2 = mid-high, 1 = get-ready cue, 0 = Hit Zone.
    */
   readonly slotPos: number;
   readonly trigger: TriggerType;
-  readonly behavior: BehaviorType | null;
   readonly alpha: number;
   readonly inHitZone: boolean;
 }
@@ -147,25 +146,22 @@ export function buildLaneNotes(state: VisualState): LaneNoteSnapshot[] {
     notes.push({
       kind: 'exiting',
       cycleIndex: state.cycleIndex - 1,
-      slotPos: -1 - fadeProgress * 0.18,
+      slotPos: 0,
       trigger: state.previousCycle.trigger,
-      behavior: state.previousCycle.behavior,
-      alpha: 0.65 * (1 - fadeProgress),
+      alpha: 0.45 * (1 - fadeProgress),
       inHitZone: false,
     });
   }
 
-  const activeBaseSlot = state.isJumpBeat ? 1 : 0;
-  const activeSlotPos = activeBaseSlot - stepOffset;
+  const activeSlotPos = state.isJumpBeat ? 1 - stepOffset : 0;
   const activeAlpha =
-    state.isLandingBeat && stepOffset > 0 ? 1 - stepOffset * 0.35 : 1;
+    state.isLandingBeat && stepOffset > 0 ? 1 - stepOffset * 0.55 : 1;
 
   notes.push({
     kind: 'active',
     cycleIndex: state.cycleIndex,
     slotPos: activeSlotPos,
     trigger: state.trigger,
-    behavior: state.behavior,
     alpha: activeAlpha,
     inHitZone: state.isLandingBeat && stepOffset < 0.35,
   });
@@ -175,14 +171,13 @@ export function buildLaneNotes(state: VisualState): LaneNoteSnapshot[] {
     const upcomingSlotPos = upcomingBaseSlot - stepOffset;
     const fadeInAlpha =
       state.isJumpBeat && state.beatPhase < 0.2
-        ? 0.45 + (state.beatPhase / 0.2) * 0.35
-        : 0.8;
+        ? 0.45 + (state.beatPhase / 0.2) * 0.4
+        : 0.85;
     notes.push({
       kind: 'upcoming',
       cycleIndex: state.cycleIndex + 1,
       slotPos: upcomingSlotPos,
       trigger: state.nextTrigger,
-      behavior: null,
       alpha: fadeInAlpha,
       inHitZone: false,
     });
