@@ -40,6 +40,7 @@ src/
 │   ├── behaviors.test.ts            # Unit tests for trigger-behavior mappings and progression steps
 │   ├── cubeBrain.test.ts            # Unit tests for CubeBrain per-trigger reinforcement learning and progression
 │   ├── helpers.ts                   # Shared test helpers (deterministic random sequence generator)
+│   ├── laneMotion.test.ts           # Unit tests for vertical lane chunked stepping and beat squash-and-stretch
 │   ├── progressionAndDeath.test.ts  # Unit tests for BPM ramp-up, streak/death, and tuning
 │   ├── rhythm.test.ts               # Unit tests for BeatClock and RhythmGameEngine
 │   ├── smoke.test.ts                # Minimal Vitest smoke test
@@ -53,6 +54,7 @@ src/
 │   ├── behaviors.ts                 # Trigger-behavior mappings, progression steps, and label helpers
 │   ├── cubeBrain.ts                 # Per-trigger reinforcement learning and progressive step unlocking
 │   ├── gameEngine.ts                # Jump/rest alternation, BPM ramp, streak/death, and ±120 ms hit judgment
+│   ├── laneMotion.ts                # Beat-locked chunked lane stepping and squash-and-stretch animation math
 │   ├── streakTracker.ts             # Bounded streak/health meter, combo counter, and death threshold tracker
 │   ├── telemetry.ts                 # Live run telemetry, BPM-bucketed stats, and persisted run history store
 │   └── tuning.ts                    # Balance tuning schema, defaults, and sanitization invariants
@@ -62,8 +64,8 @@ src/
 │   ├── iconTextures.ts              # PixiJS Assets loader for bundled trigger and behavior SVG icons
 │   ├── telemetryPanel.ts            # Collapsible Run Telemetry drawer and JSON export controller
 │   └── tunerPanel.ts                # Collapsible Balance Tuners drawer and Spacebar-safe input bindings
-├── main.ts                          # PixiJS v8 grey-box rhythm stage, HUD controls, and render loop
-└── styles.css                       # Full-viewport dark canvas, HUD, and side-drawer styling
+├── main.ts                          # Mobile-first PixiJS v8 vertical rhythm lane, touch/Space input, and render loop
+└── styles.css                       # Mobile-first vertical dark canvas, compact HUD, and responsive drawer styling
 ```
 
 ## CI/CD & GitHub Pages PR Previews

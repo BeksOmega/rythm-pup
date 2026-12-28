@@ -21,12 +21,14 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text-primary);
   font-family:
     system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app {
@@ -35,12 +37,15 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #app canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .hud {
@@ -49,16 +54,24 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 20px 24px;
+  padding: calc(12px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
   z-index: 10;
 }
 
 .hud-top {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
 }
 
 .hud-brand {
@@ -237,25 +250,23 @@ body {
 }
 
 .hud-feedback-wrap {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   justify-content: center;
-  width: max-content;
-  max-width: calc(100% - 32px);
+  width: 100%;
+  max-width: 560px;
 }
 
 .unlock-banner {
   position: absolute;
-  top: 96px;
+  top: calc(78px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 10px 24px;
+  padding: 8px 20px;
+  max-width: calc(100vw - 24px);
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.94);
   border: 2px solid rgba(56, 189, 248, 0.85);
@@ -334,9 +345,9 @@ body {
 }
 
 .feedback-badge {
-  padding: 8px 18px;
+  padding: 6px 14px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.01em;
   text-align: center;
@@ -344,6 +355,10 @@ body {
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(8px);
   font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition:
     border-color 120ms ease,
     color 120ms ease,
@@ -389,7 +404,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  width: 100%;
 }
 
 .controls-bar {
@@ -397,13 +413,21 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 8px 10px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: 14px;
-  padding: 12px 18px;
+  padding: 9px 12px;
   backdrop-filter: blur(8px);
   pointer-events: auto;
+  max-width: 100%;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-icon,
+.unit-btn {
+  touch-action: manipulation;
 }
 
 .btn-primary {
@@ -1252,26 +1276,122 @@ body {
 
 @media (max-width: 768px) {
   .hud-top {
-    flex-direction: column;
     align-items: stretch;
+    gap: 8px;
+  }
+
+  .hud-brand {
+    display: none;
   }
 
   .hud-stats-group {
+    width: 100%;
+    flex-wrap: nowrap;
     justify-content: space-between;
+    gap: 6px;
+  }
+
+  .hud-stat-card,
+  .hud-score-card {
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+
+  .hud-bpm-card {
+    min-width: 96px;
   }
 
   .hud-streak-card {
     flex: 1;
-    min-width: 148px;
+    min-width: 0;
+  }
+
+  .hud-score-card {
+    min-width: 66px;
+  }
+
+  .hud-stat-number,
+  .hud-score {
+    font-size: 22px;
+  }
+
+  .streak-number {
+    font-size: 13px;
   }
 }
 
 @media (max-width: 600px) {
   .hud {
-    padding: 14px;
+    padding: calc(8px + env(safe-area-inset-top, 0px))
+      calc(10px + env(safe-area-inset-right, 0px))
+      calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(10px + env(safe-area-inset-left, 0px));
+  }
+
+  .unlock-banner {
+    top: calc(68px + env(safe-area-inset-top, 0px));
+    padding: 7px 14px;
+  }
+
+  .unlock-banner-title {
+    font-size: 17px;
+  }
+
+  .hud-bottom {
+    gap: 6px;
+  }
+
+  .feedback-badge {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+
+  .controls-bar {
+    width: 100%;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+
+  .btn-primary {
+    font-size: 12px;
+    padding: 6px 12px;
+    min-width: 64px;
+  }
+
+  .btn-secondary {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+
+  .bpm-control {
+    gap: 5px;
+  }
+
+  .bpm-control .hud-label {
+    display: none;
   }
 
   .bpm-control input[type="range"] {
-    width: 110px;
+    width: 66px;
+  }
+
+  .bpm-readout {
+    font-size: 11px;
+    min-width: 48px;
+  }
+
+  .instructions {
+    font-size: 11px;
+  }
+
+  .telemetry-panel,
+  .tuner-panel {
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
   }
 }
