@@ -1,0 +1,23 @@
+{
+  "name": "sprite",
+  "description": "Crispified early-2010s Doge meme preset for foreground sprites with bold 4-level color bands, punchy contrast and saturation, thick 3px sticker outlines, and preserved alpha transparency.",
+  "levels": 4,
+  "smooth": 3,
+  "contrast": 1.22,
+  "saturation": 1.28,
+  "brightness": 1.02,
+  "sharpen": {
+    "sigma": 1.0,
+    "strength": 0.7
+  },
+  "outline": {
+    "enabled": true,
+    "threshold": 54,
+    "strength": 0.95,
+    "thickness": 3,
+    "color": "#1a1412",
+    "alphaEdge": true,
+    "alphaThreshold": 128
+  },
+  "preserveAlpha": true
+}
