@@ -100,7 +100,7 @@ Committed presets live in `presets/posterize/*.json` (`background.json` and `spr
 | `outline.enabled` | `boolean` | Enable crisp outline overlay |
 | `outline.threshold` | number `1–255` | Sobel edge gradient threshold for internal outlines (lower = more edges outlined) |
 | `outline.strength` | number `0.0–1.0` | Opacity of the outline color blended onto detected edges |
-| `outline.thickness` | integer `1–5` | Outline stroke thickness in pixels (`1` = single-pixel edge; `> 1` dilates detected internal and silhouette edges) |
+| `outline.thickness` | integer `1–5` | Outline dilation level (`1` = no dilation). A straight silhouette edge is `thickness` px wide; a straight internal edge is about `2 × thickness` px, because both sides of the color step are inked |
 | `outline.color` | `#RRGGBB` hex string | Ink color used for outlines |
 | `outline.alphaEdge` | `boolean` | Outline opaque pixels bordering transparent pixels (recommended for cutout sprites) |
 | `outline.alphaThreshold` | integer `1–255` | Alpha cutoff separating opaque pixels from transparency |
